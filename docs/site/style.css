@@ -75,6 +75,8 @@ section{padding:clamp(72px,10vw,128px) 0 0}
 figure{margin:0}figure img{width:100%;height:auto;display:block;border-radius:6px}
 figcaption{margin-top:10px;font-size:15px;color:var(--soft)}
 .run{grid-column:1/-1;max-width:860px}.run img{border:1px solid var(--line)}
+.app{margin-top:32px;max-width:980px}.app img{border:1px solid var(--line)}#app>p{margin-top:24px}
+.download{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;background:var(--court);color:#fff;border-radius:6px;font-weight:700;font-size:18px;text-decoration:none}.download:hover{text-decoration:underline}
 .limits{margin:36px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
 .limits li{border-top:1px solid var(--line);padding:18px 0}
 .limits strong{display:block}

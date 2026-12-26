@@ -26,6 +26,9 @@ PYINSTALLER = "pyinstaller==6.22.3"
 LEFT_OUT = ("pytest", "playwright")
 EXCLUDED = ("torch", "transformers", "peft", "trl", "datasets", "accelerate", "bitsandbytes", "numpy", "pandas", "scipy",
             "matplotlib", "IPython", "tkinter", "training", *LEFT_OUT)
+# The public repository keeps the packages at its top level instead of inside security_agent
+PACKAGES = ["security_agent"] if (ROOT / "security_agent").is_dir() else sorted(
+    folder.name for folder in ROOT.iterdir() if (folder / "__init__.py").is_file() and folder.name not in ("tests", "training"))
 DATA = {
     "tui/styles.tcss": "tui",
     "verification/xray_worker.py": "verification",  # copied out and run by the project's Python
@@ -58,7 +61,9 @@ def build(output: Path) -> Path:
     run(uv, "pip", "install", "--quiet", "--python", python, PYINSTALLER, *requirements)
     command = [python, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN", "--onedir", "--console", "--name", "buzzard",
                "--distpath", str(work / "dist"), "--workpath", str(work / "work"), "--specpath", str(work),
-               "--paths", str(ROOT), "--collect-all", "textual", "--collect-all", "rich", "--collect-submodules", "security_agent"]
+               "--paths", str(ROOT), "--collect-all", "textual", "--collect-all", "rich"]
+    for name in PACKAGES:
+        command += ["--collect-submodules", name]
     for source, target in DATA.items():
         command += ["--add-data", f"{ROOT / source}{os.pathsep}{target}"]
     for name in EXCLUDED:

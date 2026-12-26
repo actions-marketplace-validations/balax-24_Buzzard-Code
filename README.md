@@ -26,6 +26,7 @@
 
 - [Put your coding agents on trial](#put-your-coding-agents-on-trial)
 - [X-ray a change](#x-ray-a-change)
+- [Buzzard Go, the Windows app](#buzzard-go-the-windows-app)
 - [Use the gate from another agent (MCP)](#use-the-gate-from-another-agent-mcp)
 - [Why Buzzard exists](#why-buzzard-exists)
 - [See it work](#see-it-work)
@@ -141,6 +142,19 @@ buzzard xray --expect-same     # exit 1 when any answer differs, for refactoring
 3. **At the gate:** when you ask Buzzard's agent for a refactoring, the Evidence Report includes an X-ray. Set `"xray": "require"` in `.buzzard/project.json` to reject a refactoring that changes answers, or `"on"` to X-ray every Python change.
 
 **Limits:** Python only, and only functions that exist in both versions. "No difference found" covers the inputs that were tried, nothing more. A difference may be exactly what you wanted; you decide. During the made-up calls, writing files, starting programs and using the network are refused, and the environment holds no credentials. That prevents accidents in Python code, but it is not a sandbox, and C extensions can get around it. Functions that need those things are listed as not compared.
+
+## Buzzard Go, the Windows app
+
+Everything above in a window, with a chat for Buzzard's own agent. **[Download the installer](https://github.com/balax-24/Buzzard-Code/releases/latest/download/Buzzard-Go-Setup.exe)** (beta, 144 MB, Windows 10 and 11).
+
+<p align="center"><img src="docs/assets/app-xray.png" alt="Buzzard Go after an X-ray: the chosen answer became a failing test, with a button to have Buzzard fix it" width="860"></p>
+
+- **Which answer is right?** When an X-ray finds a difference, you choose. The choice becomes a test, and a wrong answer in the code becomes a task for the agent.
+- **Trials, parallel teams and the gate** each have a screen. **Chat** has saved and searchable chats, editing and retrying, pictures and files, `/` commands and `@` mentions.
+- **Your instructions** for all projects and for this one, reply style and language, permission rules, limits per task, MCP servers, and statistics that stay on your computer.
+- A **console** runs every other `buzzard` command.
+
+It is not signed yet, so Windows warns about an unknown publisher: choose *More info*, then *Run anyway*. You need Git, and Python with pytest for Python projects. Its source is in [`apps/buzzard-go`](apps/buzzard-go/README.md).
 
 ## Use the gate from another agent (MCP)
 

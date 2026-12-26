@@ -28,6 +28,7 @@
       <a class="opt" href="#jury">The jury</a>
       <a class="opt" href="#different">What's different</a>
       <a class="opt" href="#xray">X-ray</a>
+      <a class="opt" href="#app">App</a>
       <a class="opt" href="#mcp">MCP</a>
       <a class="opt" href="#limits">Limits</a>
       <a href="#install">Install</a>
@@ -41,6 +42,7 @@
         <button type="button" data-copy="demo" aria-label="Copy the demo command">Copy</button>
       </div>
       <p class="under">Holds a real trial on a small example. Needs <a href="https://docs.astral.sh/uv/">uv</a> and git, but no agent, model or API key.</p>
+      <p class="under">Prefer a window to a terminal? <a href="#app">Get the Windows app</a>.</p>
     </header>
   </div>
 </div>
@@ -161,6 +163,15 @@ checkout.py  order_total  <span class="dim">(not in the diff)</span>
         <p class="dim">Shortened output of the demo command, in cents. Its change was written by hand.</p>
         <p class="dim">Python only for now. No difference found is evidence, not proof: only the inputs that were tried count. File writes, programs and network access are refused while it tries inputs, which prevents accidents but is not a sandbox.</p>
       </div>
+    </section>
+
+    <section id="app">
+      <h2>All of it in an app. New, for Windows.</h2>
+      <p class="intro">Buzzard Go is a chat with a coding agent, and a judge for all the others. When an X-ray finds a difference, it asks you which answer is right. Your click becomes a test, and one more click has the agent fix the code.</p>
+      <figure class="app"><img src="app-xray.png" width="1360" height="880" loading="lazy" alt="Buzzard Go after an X-ray: an order of 5000 cents used to pay 0 for shipping and now pays 499. The chosen answer became a test that fails, with a button to have Buzzard fix it"><figcaption>X-ray: the chosen answer is now a failing test.</figcaption></figure>
+      <figure class="app"><img src="app-chat.png" width="1360" height="880" loading="lazy" alt="Buzzard Go after the fix: the steps the agent took, its summary, and the changed lines beside the chat"><figcaption>The fix, made by gemini-3.5-flash-lite in 41 seconds, with the changes beside the chat.</figcaption></figure>
+      <p><a class="download" href="https://github.com/balax-24/Buzzard-Code/releases/latest/download/Buzzard-Go-Setup.exe">Download for Windows</a></p>
+      <p class="dim">A beta, 144 MB, for 64-bit Windows 10 and 11. It is not signed yet, so Windows warns about an unknown publisher: choose More info, then Run anyway. You need Git, and for Python projects Python with pytest. Chat needs a model: OpenRouter, Claude, OpenAI, Gemini, Meta, or Ollama on your own computer. <a href="https://github.com/balax-24/Buzzard-Code/tree/main/apps/buzzard-go">Read its source</a>.</p>
     </section>
 
     <section id="how">
