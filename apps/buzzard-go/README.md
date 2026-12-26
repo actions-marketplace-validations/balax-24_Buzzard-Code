@@ -2,13 +2,20 @@
 
 The Windows desktop app for Buzzard Code. It holds the engine, so people do not need a terminal or a Buzzard installation.
 
-| Screen | What it does |
+| Place | What it does |
 |---|---|
-| **X-ray** | Compares uncommitted changes, a branch or the last commit, and shows every input that gets a different answer |
-| **Trial** | Gives one task to several installed agents, or takes existing branches; shows each agent's output, the verdict and the code, and puts the chosen solution into the project (uncommitted) |
-| **Chat** | Buzzard's own agent, with approvals and the Evidence Report; also continues sessions from Claude Code, Codex, Antigravity and ChatGPT |
+| **Chat** | Buzzard's agent: approvals, plan-only and free-editing modes, best of N attempts, `/` commands, `@` files, Evidence Report, rewinding files, saved tasks, sessions from other agents |
+| **X-ray** | Shows every input that gets a different answer from changed Python code |
+| **Trial** | Gives one task to several agents, or takes existing branches, and lets their tests judge; puts the chosen solution into the project |
+| **Team** | Runs subtasks in parallel copies, planned by Buzzard or written by the user |
+| **Gate** | Checks commits as the GitHub Action does |
+| **Changes** | Uncommitted changes and recent commits, beside any screen |
+| **Console** | Any other Buzzard command, such as `skills list`, `bench` or `hack list`. It is not a shell |
+| **Settings** | Models and keys, usage, memory, safety, MCP and hooks, commands, tools, diagnostics, appearance |
 
-Users need Git. X-rays and tests of Python projects also need the project's Python with pytest. Chat needs a model, which "Choose a model" sets up in a separate terminal window, so that keys never pass through the app's window.
+Every slash command of the terminal app exists here; `tests/commands.test.mjs` compares the two lists.
+
+Users need Git. X-rays and tests of Python projects also need the project's Python with pytest. Chat and Team need a model, chosen in Settings.
 
 ## How it fits together
 
@@ -17,7 +24,7 @@ Users need Git. X-rays and tests of Python projects also need the project's Pyth
 - `src/renderer/` (React): `useBuzzard.ts` holds the whole state in one reducer; the screens are in `components/`.
 - **Approvals** are asked and enforced by the engine. The window only shows the question.
 - The window runs in Electron's sandbox, loads nothing from the network, and cannot open other pages.
-- The look follows [docs/site/DESIGN.md](../../docs/site/DESIGN.md).
+- **Look:** a quiet workspace, dark by default. Colours are variables at the top of `styles/index.css`; the accent marks focus, links and work in progress, and green, red and amber only mean passed, failed and undecided.
 
 ## Development
 

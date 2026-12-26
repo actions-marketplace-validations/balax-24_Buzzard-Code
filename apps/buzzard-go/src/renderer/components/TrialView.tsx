@@ -45,7 +45,7 @@ const Verdict: React.FC<{ finished: TrialFinished; result: TrialResult; used: st
   const title = result.verdict === "winner" ? `Winner: ${result.winner}` : result.verdict === "hung_jury" ? "Hung jury" : "No winner";
   return (
     <Result>
-      <h2 className="verdict">{title}</h2>
+      <h2>{title}</h2>
       <p>{result.reason}</p>
       {result.cross_examined ? <Matrix result={result} /> : <p className="soft">Not cross-examined: {result.cross_examination_note || "fewer than two solutions changed anything"}.</p>}
       {result.contradictions.length > 0 && (
@@ -88,7 +88,7 @@ const Verdict: React.FC<{ finished: TrialFinished; result: TrialResult; used: st
 };
 
 export const TrialView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
-  const { state, start, stop } = buzzard;
+  const { state, check, stop } = buzzard;
   const [mode, setMode] = useState<"agents" | "branches">("agents");
   const [task, setTask] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -104,14 +104,14 @@ export const TrialView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
 
   return (
     <section className="page">
-      <h1>Put your agents on trial.</h1>
+      <h1>Put your agents on trial</h1>
       <p className="lead">Every solution's tests run against every other solution's code. You see who is right, and exactly where they disagree.</p>
-      {blocked ? <p className="note">{blocked}</p> : !running && (
+      {blocked ? <p className="notice">{blocked}</p> : !running && (
         <form onSubmit={(event) => {
           event.preventDefault();
-          void start("trial", "check/trial", mode === "agents" ? { task: task.trim(), agents } : { task: task.trim() || undefined, branches });
+          void check("trial", mode === "agents" ? { task: task.trim(), agents } : { task: task.trim() || undefined, branches });
         }}>
-          <div className="switch" role="group" aria-label="What to judge">
+          <div className="tabs" role="group" aria-label="What to judge">
             <button type="button" aria-pressed={mode === "agents"} onClick={() => setMode("agents")}>Agents, live</button>
             <button type="button" aria-pressed={mode === "branches"} onClick={() => setMode("branches")}>Existing branches</button>
           </div>
@@ -140,7 +140,7 @@ export const TrialView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
                   </div>
                 ))}
               </div>
-              <button type="button" className="link" onClick={() => void buzzard.loadAgents()}>Look again</button>
+              <button type="button" className="link" onClick={() => void buzzard.load("agents")}>Look again</button>
             </fieldset>
           ) : (
             <fieldset>
@@ -156,8 +156,8 @@ export const TrialView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
               ) : <p className="soft">This project has no branches yet.</p>}
             </fieldset>
           )}
-          {state.project && !state.project.testCommand && <p className="note">Buzzard found no tests in this project. Without tests there can be no winner.</p>}
-          <div className="controls">
+          {state.project && !state.project.testCommand && <p className="notice">Buzzard found no tests in this project. Without tests there can be no winner.</p>}
+          <div className="line">
             <button className="primary" disabled={state.working !== null || Boolean(missing)}>Start the trial</button>
             {missing && <span className="soft">{missing}</span>}
           </div>
@@ -178,7 +178,7 @@ export const TrialView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
         </>
       )}
       {state.trial?.result && !running && <Verdict finished={state.trial} result={state.trial.result} used={state.used} busy={state.working !== null} onUse={(name) => void buzzard.useSolution(name)} />}
-      {!running && !state.trial && <button className="link" disabled={state.working !== null} onClick={() => void start("trial", "check/trial", { demo: true })}>Show me an example first</button>}
+      {!running && !state.trial && <button className="link" disabled={state.working !== null} onClick={() => void check("trial", { demo: true })}>Show me an example first</button>}
     </section>
   );
 };

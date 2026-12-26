@@ -55,11 +55,13 @@ class Checks:
     """The check methods of one runtime. `notify` sends to the client, `ask` waits for its approval."""
 
     def __init__(self, workspace: Path, notify: Callable[[str, Dict[str, Any]], None],
-                 ask: Callable[[ApprovalRequest], str], stop: threading.Event):
+                 ask: Callable[[ApprovalRequest], str], stop: threading.Event,
+                 provider: Callable[[], Any] = lambda: None):
         self.workspace = workspace
         self.notify = notify
         self.ask = ask
         self.stop = stop
+        self.provider = provider
         self._patches: Dict[str, bytes] = {}  # the cleared solutions of the last trial
 
     # -- information ---------------------------------------------------------------------
@@ -168,6 +170,77 @@ class Checks:
             "runs": runs, "note": "Agents and tests run as you, on your computer, without isolation. Each agent works on its own "
                                   "copy; your files stay as they are."})
 
+    def gate(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """The completion gate on the commits since a branch or commit, in a separate checkout of HEAD."""
+        from verification.pr_gate import run_pr_gate
+        from verification.reproduce_first import BaseCheckout, check_directory
+        from verification.trial_runners import remove_link, share_node_modules
+
+        base, title = _text(params, "base"), _text(params, "title", 1000)
+        if not base or base.startswith("-"):
+            raise CheckInputError("Choose the branch or commit to compare with.")
+
+        def work(progress: Callable[[str], None]) -> Dict[str, Any]:
+            progress("checking out the committed code")
+            bench = check_directory(self.workspace).parent.parent / "gate" / uuid.uuid4().hex[:12]
+            shared = None
+            try:
+                with BaseCheckout(self.workspace, bench / "checkout") as checkout:
+                    settings = ".buzzard/project.json"
+                    if (self.workspace / settings).is_file() and not (checkout.path / settings).exists():
+                        checkout.copy_in([settings])
+                    shared = share_node_modules(self.workspace, bench)
+                    progress("running the tests and the other checks")
+                    try:
+                        result = run_pr_gate(checkout.path, base, title)
+                    finally:
+                        if shared is not None:  # first, so that removing the checkout cannot follow it into the project
+                            remove_link(shared)
+            finally:
+                shutil.rmtree(bench, ignore_errors=True)
+            return {"result": {"passed": result.passed, "message": result.message, "base": result.base, "head": result.head}, "text": result.report}
+
+        return self._check("gate", work, {"runs": ["the project's tests, on the committed code"],
+                                          "note": "This happens in a separate copy; your files and branch stay as they are."})
+
+    def team(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """Subtasks at the same time: given ones, or planned from a goal by the model and then reviewed by it."""
+        from agent.parallel import MAX_SUBTASKS, ParallelError, default_worker_command, render, run_parallel
+        from agent.team import render as render_team, run_team
+        from verification.coding_verifier import CodingVerifier
+
+        goal, tasks = _text(params, "goal", MAX_TASK_CHARACTERS), [task.strip() for task in _names(params, "tasks") if task.strip()]
+        commands, review = params.get("allowCommands") is True, params.get("review") is not False
+        if bool(goal) == bool(tasks):
+            raise CheckInputError("Give either a goal or a list of subtasks.")
+        if tasks and not 2 <= len(tasks) <= MAX_SUBTASKS:
+            raise CheckInputError(f"Give between 2 and {MAX_SUBTASKS} subtasks.")
+        worker = default_worker_command(True, commands)
+        whole = goal or "Implement these changes: " + "; ".join(tasks)
+
+        def verify(merged: Path) -> Any:
+            return CodingVerifier(workspace=str(merged)).verify_task(whole)
+
+        def work(progress: Callable[[str], None]) -> Dict[str, Any]:
+            try:
+                if goal:
+                    result: Any = run_team(self.workspace, goal, self.provider(), worker, verify, review, progress, self.stop)
+                    text = render_team(result)
+                else:
+                    result = run_parallel(self.workspace, tasks, worker, verify, progress=progress, stop=self.stop)
+                    text = render(result)
+            except ParallelError as error:
+                raise CheckInputError(str(error)) from None
+            if self.stop.is_set():
+                raise _Cancelled
+            return {"result": result.to_dict(), "text": text}
+
+        rights = "edit files and run commands" if commands else "edit files, but not run commands,"
+        return self._check("team", work, {
+            "runs": [*([f"plan and split up: {goal}"] if goal else tasks), "the project's tests, on the merged changes"],
+            "note": f"The agents may {rights} in their own copies of the project without asking. The merged changes reach your files "
+                    "only when the completion gate passes" + (" and the review approves them." if goal and review else ".")})
+
     def _check(self, kind: str, work: Callable[[Callable[[str], None]], Dict[str, Any]],
                approval: Optional[Dict[str, Any]]) -> Tuple[str, Callable[[], None]]:
         run_id = f"{kind}-{uuid.uuid4().hex[:8]}"
@@ -178,6 +251,7 @@ class Checks:
             self.notify("check/progress", {"runId": run_id, "text": text})
 
         def run() -> None:
+            from verification.pr_gate import GateError
             from verification.trial import TrialError
             from verification.xray import XrayError
 
@@ -189,7 +263,7 @@ class Checks:
                 finished.update(work(progress))
             except _Cancelled:
                 finished["status"] = "cancelled"
-            except (TrialError, XrayError) as error:
+            except (TrialError, XrayError, GateError, CheckInputError) as error:
                 finished.update(status="cancelled" if self.stop.is_set() else "failed", error=str(error))
             except Exception as error:  # the client must always hear that the check ended
                 logger.exception("%s failed", kind)

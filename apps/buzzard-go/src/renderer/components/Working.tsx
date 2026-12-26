@@ -10,7 +10,7 @@ export const Working: React.FC<{ steps: string[]; stopping: boolean; onStop: () 
   const step = steps.at(-1) ?? "Starting";
   return (
     <div className="working" role="status">
-      <span className="pulse" aria-hidden />
+      <span className="dot" aria-hidden />
       <p>{stopping ? "Stopping after this step" : step.includes(": ") ? step : step.charAt(0).toUpperCase() + step.slice(1)}</p>
       <span className="time" aria-hidden>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
       <button onClick={onStop} disabled={stopping}>Stop</button>

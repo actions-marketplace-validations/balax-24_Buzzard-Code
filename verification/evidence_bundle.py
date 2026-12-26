@@ -110,6 +110,9 @@ def _ensure_evidence_directory(root: Path) -> Path:
         resolved_directory.relative_to(root)
     except ValueError as error:
         raise ValueError(f"Evidence path escapes the repository: {directory}") from error
+    ignore = resolved_directory / ".gitignore"  # evidence is a local record, not part of the user's change
+    if not os.path.lexists(ignore):
+        ignore.write_text("*\n", encoding="utf-8")
     return resolved_directory
 
 

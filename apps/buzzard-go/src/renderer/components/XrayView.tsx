@@ -45,8 +45,8 @@ const Outcome: React.FC<{ result: XrayResult; report?: string }> = ({ result, re
     : result.status === "same" ? "No difference found" : "Nothing could be compared";
   return (
     <Result>
-      <h2 className="verdict">{title}</h2>
-      {result.change && <p className="quote">The change says: “{result.change}”</p>}
+      <h2>{title}</h2>
+      {result.change && <p >The change says: “{result.change}”</p>}
       <p className="soft">
         {result.status === "not_checked" ? `${result.note || "No affected function could be called safely"}.`
           : `Called ${plural(result.findings.length, "affected function")} in both versions with the same ${plural(result.inputs, "input")}, in ${Math.round(result.seconds)} s.`}
@@ -72,7 +72,7 @@ const Outcome: React.FC<{ result: XrayResult; report?: string }> = ({ result, re
 };
 
 export const XrayView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
-  const { state, start, stop } = buzzard;
+  const { state, check, stop } = buzzard;
   const { project } = state;
   const [since, setSince] = useState("");
   const running = state.working === "xray";
@@ -84,8 +84,8 @@ export const XrayView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
     <section className="page">
       <h1>Which answers changed?</h1>
       <p className="lead">Buzzard calls the old and the new version of your Python code with the same inputs, and shows every one that comes out differently.</p>
-      {blocked ? <p className="note">{blocked}</p> : (
-        <div className="controls">
+      {blocked ? <p className="notice">{blocked}</p> : (
+        <div className="line end">
           <div className="field">
             <label htmlFor="since">Compare</label>
             <select id="since" value={since} onChange={(event) => setSince(event.target.value)} disabled={state.working !== null}>
@@ -97,14 +97,14 @@ export const XrayView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
             </select>
           </div>
           <button className="primary" disabled={state.working !== null || !project || nothing}
-                  onClick={() => void start("xray", "check/xray", since ? { revisions: since } : {})}>X-ray it</button>
+                  onClick={() => void check("xray", since ? { revisions: since } : {})}>X-ray it</button>
         </div>
       )}
-      {!blocked && nothing && !running && !state.xray && <p className="note">You have no uncommitted Python changes. Pick another comparison, or look at the example.</p>}
+      {!blocked && nothing && !running && !state.xray && <p className="soft">You have no uncommitted Python changes. Pick another comparison, or look at the example.</p>}
       {running && <Working steps={state.steps} stopping={state.stopping} onStop={stop} />}
       {state.xray?.result && <Outcome result={state.xray.result} report={state.xray.report} />}
       {!running && !state.xray && (
-        <button className="link" disabled={state.working !== null} onClick={() => void start("xray", "check/xray", { demo: true })}>
+        <button className="link" disabled={state.working !== null} onClick={() => void check("xray", { demo: true })}>
           Show me an example first
         </button>
       )}

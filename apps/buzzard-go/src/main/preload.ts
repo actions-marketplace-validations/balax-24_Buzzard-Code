@@ -14,7 +14,12 @@ const api: BuzzardApi = {
   chooseTranscript: () => ipcRenderer.invoke("session:choose"),
   importSession: (source, file) => ipcRenderer.invoke("session:import", source, file),
   openReport: (path) => ipcRenderer.invoke("report:open", path),
-  openModelSetup: () => ipcRenderer.invoke("model:setup"),
+  openSettingsFile: (id) => ipcRenderer.invoke("settings:open", id),
+  openInEditor: (file) => ipcRenderer.invoke("file:open", file),
+  openHelp: (url) => ipcRenderer.invoke("help:open", url),
+  exportChat: (text) => ipcRenderer.invoke("chat:export", text),
+  runCommand: (line) => ipcRenderer.invoke("console:run", line),
+  stopCommand: () => ipcRenderer.invoke("console:stop"),
 };
 
 contextBridge.exposeInMainWorld("buzzard", api);

@@ -41,6 +41,7 @@ export interface TaskSummary {
   turn: number;
   goal: string;
   updatedAt: string;
+  unfinished?: boolean;
 }
 
 export interface ToolEvent {
@@ -102,6 +103,96 @@ export interface TrialResult {
   contradictions: { test: string; witness: string; contradicted_by: string[]; ruling: "upheld" | "disputed" | "overruled"; message: string }[];
 }
 
+export interface GateResult {
+  passed: boolean;
+  message: string;
+  base: string;
+  head: string;
+}
+export interface GateFinished extends CheckEnd {
+  kind: "gate";
+  result?: GateResult;
+  text?: string;
+}
+export interface TeamFinished extends CheckEnd {
+  kind: "team";
+  result?: { applied: boolean; error?: string | null };
+  text?: string;
+}
+
+export interface ModelSource {
+  id: string;
+  name: string;
+  needsKey: boolean;
+  hasKey: boolean;
+  endpoint: string;
+  editableEndpoint: boolean;
+  defaultModel: string;
+  help: string;
+}
+export interface Models {
+  active: string;
+  activeSource: string;
+  available: string[];
+  problem: string;
+  backups: string[];
+  backupSpecs: string[];
+  sources: ModelSource[];
+}
+export type Mode = "ask" | "edits" | "plan";
+export interface Usage {
+  requests: number;
+  sent: number;
+  received: number;
+  cachedPercent: number | null;
+  estimated: boolean;
+  costUsd: number | null;
+  budgetUsd: number | null;
+  contextWindow: number | null;
+  contextPercent: number | null;
+  messages: number;
+}
+export interface Status {
+  docker: boolean;
+  mcp: { name: string; connected: boolean; detail: string }[];
+  hooks: number;
+  hookProblem: string;
+  allowed: string[];
+  scope: string[];
+  killSwitch: boolean;
+  files: { id: string; name: string; path: string; exists: boolean; template: string }[];
+  mode: Mode;
+  attempts: number;
+}
+export interface ChangedFile {
+  path: string;
+  added: number;
+  removed: number;
+  new: boolean;
+  patch: string;
+}
+export interface Commit {
+  id: string;
+  author: string;
+  when: string;
+  subject: string;
+}
+export interface DoctorReport {
+  verdict: "PASS" | "WARN" | "FAIL";
+  checks: { name: string; status: "PASS" | "WARN" | "FAIL"; message: string; fix: string; category: string; required: boolean }[];
+}
+export interface ToolInfo {
+  name: string;
+  description: string;
+  category: string;
+  asks: boolean;
+}
+export interface CustomCommand {
+  name: string;
+  description: string;
+  source: string;
+}
+
 interface CheckEnd {
   runId: string;
   status: "completed" | "failed" | "cancelled";
@@ -134,13 +225,20 @@ export type EngineEvent =
   | { method: "run/finished"; params: RunFinished }
   | { method: "check/progress"; params: { runId: string; text: string } }
   | { method: "check/agentOutput"; params: { name: string; text: string } }
-  | { method: "check/finished"; params: XrayFinished | TrialFinished }
-  | { method: "engine/exited"; params: { message: string } };
+  | { method: "check/finished"; params: XrayFinished | TrialFinished | GateFinished | TeamFinished }
+  | { method: "engine/exited"; params: { message: string } }
+  | { method: "console/output"; params: { text: string } }
+  | { method: "console/ended"; params: { code: number | null } };
 
 /** Requests the window may send. The main process refuses anything else. */
 export const WINDOW_METHODS = [
   "project/info", "agents/list", "check/xray", "check/trial", "check/useSolution",
-  "run/start", "run/cancel", "run/resume", "task/list", "approval/respond", "session/setPlanMode",
+  "check/gate", "check/team", "run/start", "run/cancel", "run/resume", "approval/respond", "edit/undo",
+  "models/list", "models/select", "models/setup", "models/test", "models/failoverTest",
+  "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",
+  "git/changes", "git/log", "files/find", "memory/list", "memory/add", "memory/forget", "memory/clear", "memory/setEnabled",
+  "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set",
+  "checkpoint/listTask", "checkpoint/restoreTask",
 ] as const;
 export type WindowMethod = (typeof WINDOW_METHODS)[number];
 
@@ -155,7 +253,12 @@ export interface BuzzardApi {
   chooseTranscript: () => Promise<string | null>;
   importSession: (source: ImportSource, file: string) => Promise<Reply<string>>;
   openReport: (path: string) => Promise<void>;
-  openModelSetup: () => Promise<void>;
+  openSettingsFile: (id: string) => Promise<Reply<null>>;
+  openInEditor: (file: string) => Promise<Reply<null>>;
+  openHelp: (url: string) => Promise<void>;
+  exportChat: (text: string) => Promise<Reply<string | null>>;
+  runCommand: (line: string) => Promise<Reply<null>>;
+  stopCommand: () => Promise<void>;
 }
 
 declare global {

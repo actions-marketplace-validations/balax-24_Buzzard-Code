@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -94,11 +95,14 @@ def run_team(
     worker_command: WorkerCommand,
     gate: Callable[[Path], Any],
     review: bool = True,
+    progress: Callable[[str], None] = lambda message: None,
+    stop: Optional[threading.Event] = None,
 ) -> TeamResult:
     """Plans, runs the workers, gates and reviews the merge, and applies it only if both pass."""
     from agent.best_of import _git
 
     result = TeamResult(goal=goal)
+    progress("planning the subtasks")
     result.subtasks = plan_subtasks(provider, goal)
 
     def gate_then_review(merged: Path) -> Any:
@@ -106,6 +110,7 @@ def run_team(
         if not getattr(verification, "passed", False) or not review:
             result.review_approved = not review and bool(getattr(verification, "passed", False))
             return verification
+        progress("reviewing the merged changes")
         _git(merged, "add", "-A", "--", ".", ":(exclude).buzzard")  # include files the workers created
         diff = _git(merged, "diff", "--cached", "HEAD").stdout.decode("utf-8", "replace")
         _git(merged, "reset", "-q")
@@ -114,7 +119,8 @@ def run_team(
             return verification
         return _Rejected(f"the reviewer did not approve the merged changes: {'; '.join(result.review_issues)}")
 
-    result.parallel = run_parallel(workspace, result.subtasks, worker_command, gate_then_review, minimum=1)
+    result.parallel = run_parallel(workspace, result.subtasks, worker_command, gate_then_review, minimum=1,
+                                   progress=progress, stop=stop)
     result.applied = result.parallel.applied
     result.error = result.parallel.error
     return result

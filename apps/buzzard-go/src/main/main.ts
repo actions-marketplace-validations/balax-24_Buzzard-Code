@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
-import { spawn } from "child_process";
+import { execFile, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { EngineEvent, ImportSource, Reply, WINDOW_METHODS } from "../shared/types";
+import { EngineEvent, ImportSource, Reply, Status, WINDOW_METHODS } from "../shared/types";
+import { CommandRunner } from "./console";
 import { Engine, findEngine } from "./engine";
 
 const MAX_RECENT = 8;
@@ -22,6 +23,9 @@ const engine = new Engine(program, (event: EngineEvent) => {
   }
   window?.webContents.send("engine:event", event);
 });
+const runner = new CommandRunner(program,
+  (text) => window?.webContents.send("engine:event", { method: "console/output", params: { text } }),
+  (code) => window?.webContents.send("engine:event", { method: "console/ended", params: { code } }));
 
 // --- recent projects ----------------------------------------------------------------------------
 
@@ -67,7 +71,8 @@ ipcMain.handle("project:open", (_event, folder: unknown) =>
 ipcMain.handle("engine:request", (_event, method: unknown, params: unknown) =>
   reply(async () => {
     if (!(WINDOW_METHODS as readonly unknown[]).includes(method)) throw new Error("Unknown request.");
-    return engine.request(method as string, (params ?? {}) as Record<string, unknown>);
+    const slow = method === "models/test" || method === "doctor/run" || method === "models/list"; // they wait for other programs
+    return engine.request(method as string, (params ?? {}) as Record<string, unknown>, slow ? 180_000 : 60_000);
   }));
 
 ipcMain.handle("project:recent", () => recentProjects());
@@ -97,26 +102,74 @@ ipcMain.handle("report:open", async (_event, file: unknown) => {
   if (typeof file === "string" && reports.has(file)) await shell.openPath(file);
 });
 
-ipcMain.handle("model:setup", () => {
-  // Setup asks for keys in its own terminal window, so that they never pass through this app's window
-  const { command, args } = program();
-  const line = [command, ...args, "setup"].map((part) => `"${part}"`).join(" ");
+ipcMain.handle("settings:open", (_event, id: unknown) =>
+  reply(async () => {
+    const { files } = await engine.request<Status>("status/get"); // the engine decides which files these are
+    const file = files.find((item) => item.id === id);
+    if (!file) throw new Error("Unknown settings file.");
+    if (!fs.existsSync(file.path)) {
+      fs.mkdirSync(path.dirname(file.path), { recursive: true });
+      fs.writeFileSync(file.path, file.template, { flag: "wx" });
+    }
+    await openAsText(file.path);
+    return null;
+  }));
+
+ipcMain.handle("file:open", (_event, file: unknown) =>
+  reply(async () => {
+    if (typeof file !== "string" || !workspace) throw new Error("No file was chosen.");
+    const target = fs.realpathSync(path.resolve(workspace, file));
+    if (!target.startsWith(fs.realpathSync(workspace) + path.sep)) throw new Error("This file is outside the project.");
+    await openAsText(target);
+    return null;
+  }));
+
+/** Opens a file in an editor. Never through its file type, which would run scripts and programs. */
+async function openAsText(file: string): Promise<void> {
   if (process.platform === "win32") {
-    spawn("cmd.exe", ["/d", "/s", "/c", `"start "Buzzard setup" ${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
-  }
+    const code = await new Promise<boolean>((resolve) => {
+      execFile("where", ["code.cmd"], { windowsHide: true }, (error) => resolve(!error));
+    });
+    if (code) await shell.openExternal(`vscode://file/${encodeURI(file.replace(/\\/g, "/"))}`);
+    else spawn("notepad.exe", [file], { detached: true, stdio: "ignore" }).unref();
+  } else shell.showItemInFolder(file);
+}
+
+const HELP_PAGES = ["https://openrouter.ai/", "https://console.anthropic.com", "https://platform.openai.com/", "https://aistudio.google.com/",
+  "https://dev.meta.ai", "https://ollama.com/", "https://balax-24.github.io/Buzzard-Code/", "https://github.com/balax-24/Buzzard-Code"];
+ipcMain.handle("help:open", async (_event, url: unknown) => {
+  if (typeof url === "string" && HELP_PAGES.some((page) => url.startsWith(page))) await shell.openExternal(url);
 });
+
+ipcMain.handle("chat:export", (_event, text: unknown) =>
+  reply(async () => {
+    if (typeof text !== "string" || !window) return null;
+    const chosen = await dialog.showSaveDialog(window, { title: "Save this chat", defaultPath: "buzzard-chat.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+    if (chosen.canceled || !chosen.filePath) return null;
+    fs.writeFileSync(chosen.filePath, text, "utf8");
+    return chosen.filePath;
+  }));
+
+ipcMain.handle("console:run", (_event, line: unknown) =>
+  reply(async () => {
+    if (typeof line !== "string" || line.length > 8000) throw new Error("Type a command.");
+    if (!workspace) throw new Error("Open a project first.");
+    runner.start(line, workspace);
+    return null;
+  }));
+ipcMain.handle("console:stop", () => runner.stop());
 
 // --- window -------------------------------------------------------------------------------------
 
 function createWindow(): void {
   window = new BrowserWindow({
-    width: 1240,
-    height: 840,
+    width: 1360,
+    height: 880,
     minWidth: 900,
     minHeight: 600,
     show: false,
     title: "Buzzard Go",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0d14" : "#f3f3f6",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111113" : "#ffffff",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   window.once("ready-to-show", () => {
@@ -150,6 +203,7 @@ if (!app.requestSingleInstanceLock()) {
     if (closing) return;
     event.preventDefault(); // the engine removes its temporary copies of the project first
     closing = true;
+    runner.stop();
     void engine.close().finally(() => app.quit());
   });
 }

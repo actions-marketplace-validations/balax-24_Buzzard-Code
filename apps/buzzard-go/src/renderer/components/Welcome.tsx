@@ -1,34 +1,33 @@
 import React, { useEffect, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { BuzzardMark } from "./BuzzardMark";
 
 interface Props {
   opening: boolean;
+  problem: string | null;
   onOpen: (folder: string) => Promise<void>;
   onChoose: () => Promise<void>;
 }
+const nameOf = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop();
 
-export const Welcome: React.FC<Props> = ({ opening, onOpen, onChoose }) => {
+export const Welcome: React.FC<Props> = ({ opening, problem, onOpen, onChoose }) => {
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => void window.buzzard.recentProjects().then(setRecent), []);
-
   return (
-    <section className="page welcome">
-      <h1>See what your AI's code really does.</h1>
-      <p className="lead">Open a project. X-ray a change to see which answers it alters, or give one task to several agents and let their tests judge each other.</p>
-      <button className="primary large" onClick={() => void onChoose()} disabled={opening}>{opening ? "Opening…" : "Open a project"}</button>
+    <main className="welcome">
+      <BuzzardMark size={52} />
+      <h1>Buzzard Go</h1>
+      <p className="soft">A coding agent that has to prove its work, and a judge for all the others.</p>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      <button className="primary" onClick={() => void onChoose()} disabled={opening}><FolderOpen size={16} aria-hidden /> {opening ? "Opening…" : "Open a project"}</button>
       {recent.length > 0 && (
-        <>
-          <h2>Recent projects</h2>
-          <ul className="recent">
-            {recent.map((folder) => (
-              <li key={folder}>
-                <button onClick={() => void onOpen(folder)} disabled={opening}>
-                  <strong>{folder.split(/[\\/]/).filter(Boolean).pop()}</strong><small>{folder}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <section>
+          <h2>Recent</h2>
+          {recent.map((folder) => (
+            <button key={folder} className="row" onClick={() => void onOpen(folder)} disabled={opening}><strong>{nameOf(folder)}</strong><small className="cut">{folder}</small></button>
+          ))}
+        </section>
       )}
-    </section>
+    </main>
   );
 };

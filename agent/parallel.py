@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from agent.best_of import BestOfError, Worktree, _current_state, _git, attempts_
 
 MAX_SUBTASKS = 6
 WORKER_TIMEOUT_SECONDS = 3600
+_POLL_SECONDS = 0.5
 
 
 class ParallelError(RuntimeError):
@@ -82,13 +84,35 @@ def default_worker_command(allow_edits: bool, allow_commands: bool, model: Optio
     return command
 
 
-def _run_worker(number: int, task: str, worktree: Worktree, command: WorkerCommand, timeout: float) -> SubtaskResult:
+class _Stopped(Exception):
+    pass
+
+
+def _finish(process: subprocess.Popen, timeout: float, stop: Optional[threading.Event]) -> subprocess.CompletedProcess:
+    """Waits for a worker; ends it and everything it started when time is up or `stop` is set."""
+    from sandbox.container import _terminate_process_tree
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            output, errors = process.communicate(timeout=_POLL_SECONDS)
+            return subprocess.CompletedProcess(process.args, process.returncode, output, errors)
+        except subprocess.TimeoutExpired:
+            stopped = stop is not None and stop.is_set()
+            if stopped or time.monotonic() >= deadline:
+                _terminate_process_tree(process)
+                process.communicate()
+                raise _Stopped if stopped else subprocess.TimeoutExpired(process.args, timeout) from None
+
+
+def _run_worker(number: int, task: str, worktree: Worktree, command: WorkerCommand, timeout: float,
+                stop: Optional[threading.Event] = None) -> SubtaskResult:
     result = SubtaskResult(number=number, task=task)
     started = time.monotonic()
     try:
-        finished = subprocess.run(command(task, worktree.path), cwd=str(worktree.path), capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=timeout, check=False,
-                                  stdin=subprocess.DEVNULL)
+        finished = _finish(subprocess.Popen(
+            command(task, worktree.path), cwd=str(worktree.path), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, start_new_session=sys.platform != "win32"), timeout, stop)
         start = finished.stdout.find("{")  # `buzzard exec --json` prints one JSON object
         try:
             report = json.loads(finished.stdout[start:]) if start >= 0 else {}
@@ -100,6 +124,8 @@ def _run_worker(number: int, task: str, worktree: Worktree, command: WorkerComma
         result.diff, result.changed_lines = worktree.changes()
     except subprocess.TimeoutExpired:
         result.status, result.error = "failed", f"timed out after {timeout:.0f} s"
+    except _Stopped:
+        result.status, result.error = "cancelled", "was stopped"
     except (OSError, BestOfError) as error:
         result.status, result.error = "failed", str(error)
     result.seconds = round(time.monotonic() - started, 2)
@@ -113,11 +139,13 @@ def run_parallel(
     verify: Callable[[Path], Any],
     timeout: float = WORKER_TIMEOUT_SECONDS,
     minimum: int = 2,
+    progress: Callable[[str], None] = lambda message: None,
+    stop: Optional[threading.Event] = None,
 ) -> ParallelResult:
     """
     Runs `tasks` concurrently in worktrees, merges their diffs, gates the merge with
     `verify(merged_worktree)` (returning an object with `passed` and `message`), and applies the
-    merge to `workspace` only if the gate passed.
+    merge to `workspace` only if the gate passed. Setting `stop` ends the workers; nothing is applied then.
     """
     tasks = [task.strip() for task in tasks if task and task.strip()]
     if not minimum <= len(tasks) <= MAX_SUBTASKS:
@@ -134,11 +162,21 @@ def run_parallel(
     try:
         for worktree in worktrees:
             worktree.create(tracked, untracked)
+        def work(number: int, task: str, worktree: Worktree) -> SubtaskResult:
+            progress(f"{number}. {task[:80]}: working")
+            done = _run_worker(number, task, worktree, worker_command, timeout, stop)
+            progress(f"{number}. {task[:80]}: {done.error or done.status}")
+            return done
+
         with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
-            futures = [pool.submit(_run_worker, number, task, worktree, worker_command, timeout)
+            futures = [pool.submit(work, number, task, worktree)
                        for number, (task, worktree) in enumerate(zip(tasks, worktrees), 1)]
             result.subtasks = [future.result() for future in futures]
 
+        if stop is not None and stop.is_set():
+            result.status, result.error = "cancelled", "it was stopped"
+            return result
+        progress("merging the changes")
         merge.create(tracked, untracked)
         for subtask in result.subtasks:
             if subtask.status != "completed" or not subtask.diff.strip():
@@ -159,11 +197,15 @@ def run_parallel(
             result.error = "no subtask produced changes that could be merged"
             return result
         _git(merge.path, "reset", "-q")  # leave the merged changes unstaged for the gate
+        progress("completion gate on the merged changes")
         verification = verify(merge.path)
         result.gate_passed = bool(getattr(verification, "passed", False))
         result.gate_message = str(getattr(verification, "message", ""))
         if not result.gate_passed:
             result.error = "the merged changes did not pass the completion gate; nothing was applied"
+            return result
+        if stop is not None and stop.is_set():
+            result.status, result.error = "cancelled", "it was stopped"
             return result
         applied = _git(root, "apply", "--binary", "--whitespace=nowarn", "-", input_bytes=merged_diff.encode("utf-8"), check=False)
         if applied.returncode != 0:

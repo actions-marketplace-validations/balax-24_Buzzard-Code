@@ -13,6 +13,7 @@ test("a chat reply collects streamed text, one card per tool, and the report", (
     ["tool/started", { tool: "file_edit", arguments: { path: "a.py" } }], ["tool/started", { tool: "file_edit", arguments: {} }],
     ["tool/completed", { tool: "file_edit", durationMs: 5 }], ["tool/started", { tool: "file_read", arguments: { path: "b.py" } }],
     ["run/evidence", { report: "tests passed" }], ["run/finished", { runId: "1", status: "completed" }]);
+  assert.equal(state.messages.at(-1).taskId, "1");
   assert.equal(state.working, null);
   assert.equal(state.live, null);
   const [question, reply] = state.messages;
@@ -43,4 +44,18 @@ test("agent output is kept per agent and does not grow without limit", () => {
 test("when the engine stops, the window goes back to the start and says so", () => {
   const state = play(working("trial"), ["engine/exited", { message: "stopped" }]);
   assert.deepEqual([state.engine, state.working, state.problem], [null, null, "stopped"]);
+});
+
+test("every kind of check keeps its own result", () => {
+  const state = play(play(working("gate"), ["check/finished", { kind: "gate", status: "completed", result: { passed: true } }]),
+    ["check/finished", { kind: "team", status: "completed", result: { applied: false } }]);
+  assert.equal(state.gate.result.passed, true);
+  assert.equal(state.team.result.applied, false);
+});
+
+test("console output is kept in order and the end is marked", () => {
+  let state = reducer({ ...initial, engine }, { type: "console", line: "doctor" });
+  state = play(state, ["console/output", { text: "fine\n" }], ["console/ended", { code: 2 }]);
+  assert.equal(state.console.running, false);
+  assert.match(state.console.text, /^> buzzard doctor\nfine\n\n\[ended with code 2\]/);
 });

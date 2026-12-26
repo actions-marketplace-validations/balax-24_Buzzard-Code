@@ -1,6 +1,6 @@
 {
   "name": "buzzard-go",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Buzzard Go: X-ray code changes and put coding agents on trial, in a desktop app",
   "main": "dist/main/main.js",
   "scripts": {
@@ -19,17 +19,18 @@
   ],
   "author": "Balaharish Saravanan <balaharish0202@gmail.com>",
   "license": "MIT",
-  "dependencies": {},
   "devDependencies": {
-    "lucide-react": "^0.468.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
     "@types/node": "^22.10.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.1"
   },

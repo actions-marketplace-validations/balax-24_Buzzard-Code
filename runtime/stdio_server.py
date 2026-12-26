@@ -28,7 +28,9 @@ from typing import Any, Callable, Dict, IO, Optional
 
 from agent.run_session import ALLOW, ALLOW_SESSION, DECISIONS, DENY, ApprovalRequest, RunSession
 from core.config import redact_secrets
+from core.usage import SessionUsage
 from runtime.checks import CheckInputError, Checks
+from runtime.features import FeatureError, Features, answer_in_chat
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +79,8 @@ class StdioRuntimeServer:
         self.session: Optional[RunSession] = None
         self.workspace: Optional[str] = None
         self.checks: Optional[Checks] = None
+        self.usage = SessionUsage()
+        self.features = Features(self)
         self._engineer = None
 
     @property
@@ -163,7 +167,10 @@ class StdioRuntimeServer:
             "agents/list": lambda values: self.checks.agents_list(values),
             "check/xray": lambda values: self._check_start(self.checks.xray, values),
             "check/trial": lambda values: self._check_start(self.checks.trial, values),
+            "check/gate": lambda values: self._check_start(self.checks.gate, values),
+            "check/team": lambda values: self._check_start(self.checks.team, values),
             "check/useSolution": self._check_use_solution,
+            **self.features.handlers,
             "engineering/impact": self._engineering_impact,
             "engineering/testSelection": self._engineering_test_selection,
             "engineering/plan": self._engineering_plan,
@@ -185,7 +192,10 @@ class StdioRuntimeServer:
         handler = handlers.get(method)
         if handler is None:
             raise RpcError(METHOD_NOT_FOUND, f"Unknown method '{method}'.")
-        return handler(params)
+        try:
+            return handler(params)
+        except FeatureError as error:
+            raise RpcError(INVALID_PARAMS, str(error)) from None
 
     def _initialize(self, params: Dict[str, Any]) -> Dict[str, Any]:
         if self.session is not None:
@@ -222,7 +232,8 @@ class StdioRuntimeServer:
             on_delta=lambda text: self.notify("run/delta", {"text": text}),
             event_bus=bus,
         )
-        self.checks = Checks(Path(self.workspace), self.notify, self._ask_approval, self.session.stop_event)
+        self.checks = Checks(Path(self.workspace), self.notify, self._ask_approval, self.session.stop_event,
+                             lambda: self.session.provider)
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "serverInfo": {"name": "buzzard-code"},
@@ -254,15 +265,47 @@ class StdioRuntimeServer:
             raise RpcError(BUSY, "A task is already running; cancel it or wait for run/finished.")
         if "planMode" in params:
             self._set_plan_mode({"enabled": params["planMode"]})
-        attempts = params.get("attempts", 1)
+        attempts = params.get("attempts", self.session.attempts)
         if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 5:
             raise RpcError(INVALID_PARAMS, "attempts must be a whole number from 1 to 5.")
         import uuid
 
         run_id = f"task-{uuid.uuid4().hex[:8]}"
         goal = goal.strip()
-        return self._begin_run(run_id, lambda: self.session.run(
-            goal, target="localhost", scope=["localhost", "127.0.0.1"], session_id=run_id, attempts=attempts))
+        target, scope = "localhost", ["localhost", "127.0.0.1"]
+        if params.get("route") is True:  # decide as the terminal app does
+            from agent.intent import is_actionable_task, is_coding_task
+            from agent.project_context import has_file_mention
+            from cli.interactive import _extract_targets_from_text
+            from security.scope import is_in_scope
+            from security.kill_switch import KillSwitch
+
+            if KillSwitch.get_instance().is_triggered():
+                raise RpcError(INVALID_REQUEST, "The emergency stop is on. Release it before starting a task.")
+            coding = is_coding_task(goal) or goal.startswith("/")
+            if not coding and not is_actionable_task(goal) and not has_file_mention(goal):
+                return self._begin_run(run_id, lambda: self._answer(run_id, goal))
+            scope = list((self.session.config.get("security") or {}).get("scope") or scope)
+            if not coding:
+                targets = _extract_targets_from_text(goal)
+                outside = [item for item in targets if not is_in_scope(item, scope)]
+                if outside:
+                    raise RpcError(INVALID_PARAMS, f"{', '.join(outside)} is outside the authorized scope ({', '.join(scope)}). "
+                                                   "Add it in the settings only if you are allowed to test it.")
+                target = targets[0] if targets else scope[0]
+        return self._begin_run(run_id, lambda: self.session.run(goal, target=target, scope=scope, session_id=run_id, attempts=attempts))
+
+    def _answer(self, run_id: str, text: str) -> Any:
+        """A question that needs no tools."""
+        from agent.run_session import RunOutcome
+
+        assert self.session is not None
+        self.session.stop_event.clear()
+        try:
+            answer = answer_in_chat(self.session, text, self.session.on_delta, self.session.stop_event)
+        except Exception as error:  # the provider's message is what the user needs to see
+            return RunOutcome(run_id, "failed", error=str(error))
+        return RunOutcome(run_id, "cancelled" if self.session.stop_event.is_set() else "completed", final_answer=answer)
 
     def _run_resume(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """Continues an unfinished task saved by an earlier run (durable_tasks.py), under the same id."""
@@ -327,7 +370,7 @@ class StdioRuntimeServer:
     def _check_start(self, prepare: Callable[[Dict[str, Any]], Any], params: Dict[str, Any]) -> Dict[str, Any]:
         """Runs an X-ray or a trial on the task thread; it ends with a check/finished notification."""
         assert self.session is not None
-        self._refuse_while_busy()
+        self.refuse_while_busy()
         try:
             run_id, work = prepare(params)
         except CheckInputError as error:
@@ -339,7 +382,7 @@ class StdioRuntimeServer:
 
     def _check_use_solution(self, params: Dict[str, Any]) -> Dict[str, Any]:
         assert self.session is not None and self.checks is not None
-        self._refuse_while_busy()
+        self.refuse_while_busy()
         if self.session.plan_mode:
             raise RpcError(INVALID_REQUEST, "Plan mode is on, so files cannot be changed.")
         try:
@@ -347,7 +390,7 @@ class StdioRuntimeServer:
         except CheckInputError as error:
             raise RpcError(INVALID_PARAMS, str(error)) from None
 
-    def _refuse_while_busy(self) -> None:
+    def refuse_while_busy(self) -> None:
         if self._run_thread is not None and self._run_thread.is_alive():
             raise RpcError(BUSY, "A task is already running; cancel it or wait until it finishes.")
 
@@ -415,6 +458,9 @@ class StdioRuntimeServer:
         event_type = getattr(getattr(event, "type", None), "value", "")
         if event_type == "model.completed":
             with self._run_metrics_lock:
+                self.usage.record(int(payload.get("prompt_tokens") or 0), int(payload.get("output_tokens") or 0),
+                                  bool(payload.get("tokens_estimated")), str(getattr(getattr(self.session, "provider", None), "model_name", "")),
+                                  cached_tokens=int(payload.get("cached_prompt_tokens") or 0))
                 self._run_metrics["modelCalls"] += 1
                 self._run_metrics["inputCount"] += int(payload.get("prompt_tokens") or 0)
                 self._run_metrics["outputCount"] += int(payload.get("output_tokens") or 0)

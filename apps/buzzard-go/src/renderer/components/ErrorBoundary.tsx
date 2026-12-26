@@ -12,7 +12,7 @@ export class ErrorBoundary extends React.Component<React.PropsWithChildren, { me
     if (this.state.message === null) return this.props.children;
     return (
       <section className="page">
-        <h1>This screen failed.</h1>
+        <h1>This screen failed</h1>
         <p className="lead">Your project is unchanged by this. Reload the window to continue.</p>
         <pre>{this.state.message}</pre>
         <button className="primary" onClick={() => window.location.reload()}>Reload</button>
