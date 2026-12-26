@@ -28,6 +28,7 @@ export const Welcome: React.FC<Props> = ({ opening, problem, onOpen, onChoose })
           ))}
         </section>
       )}
+      <button className="link credit" onClick={() => void window.buzzard.openHelp("https://balaharish.is-a.dev")}>Developed by Balaharish Saravanan</button>
     </main>
   );
 };

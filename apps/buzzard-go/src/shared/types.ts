@@ -353,6 +353,8 @@ export interface BuzzardApi {
 }
 
 declare global {
+  /** From package.json, filled in by Vite. */
+  const __APP_VERSION__: string;
   interface Window {
     buzzard: BuzzardApi;
   }

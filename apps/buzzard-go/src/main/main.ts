@@ -137,7 +137,8 @@ async function openAsText(file: string): Promise<void> {
 }
 
 const HELP_PAGES = ["https://openrouter.ai/", "https://console.anthropic.com", "https://platform.openai.com/", "https://aistudio.google.com/",
-  "https://dev.meta.ai", "https://ollama.com/", "https://balax-24.github.io/Buzzard-Code/", "https://github.com/balax-24/Buzzard-Code"];
+  "https://dev.meta.ai", "https://ollama.com/", "https://balax-24.github.io/Buzzard-Code/", "https://github.com/balax-24",
+  "https://balaharish.is-a.dev", "https://www.linkedin.com/in/balah4rish-saravanan"];
 ipcMain.handle("help:open", async (_event, url: unknown) => {
   if (typeof url === "string" && HELP_PAGES.some((page) => url.startsWith(page))) await shell.openExternal(url);
 });

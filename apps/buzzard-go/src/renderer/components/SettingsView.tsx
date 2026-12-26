@@ -193,9 +193,18 @@ const Diagnostics: Part = ({ shell: { buzzard: { request } } }) => {
   );
 };
 
+const DEVELOPER = {
+  name: "Balaharish Saravanan", work: "AI agents, security and autonomous systems",
+  links: [["Portfolio", "https://balaharish.is-a.dev"], ["GitHub", "https://github.com/balax-24"], ["LinkedIn", "https://www.linkedin.com/in/balah4rish-saravanan"]],
+};
+
 const About: Part = ({ shell }) => (
   <>
-    <p>The model proposes. Code decides.</p>
+    <p>Buzzard Go {__APP_VERSION__}. The model proposes. Code decides.</p>
+    <section className="developer" aria-label="Developer">
+      <small>Developed by</small><strong>{DEVELOPER.name}</strong><p className="soft">{DEVELOPER.work}</p>
+        <div className="line">{DEVELOPER.links.map(([name, url]) => <button key={name} onClick={() => void window.buzzard.openHelp(url)}>{name}</button>)}</div>
+    </section>
     <h3>Keyboard</h3>
     <dl><dt>New chat</dt><dd>Ctrl+N</dd><dt>Search chats and commands</dt><dd>Ctrl+K</dd><dt>Changes</dt><dd>Ctrl+B</dd><dt>Console</dt><dd>Ctrl+J</dd><dt>Settings</dt><dd>Ctrl+,</dd><dt>Earlier messages</dt><dd>Up arrow, in an empty message box</dd><dt>Stop a task</dt><dd>Escape</dd></dl>
     <h3>Commands</h3>
