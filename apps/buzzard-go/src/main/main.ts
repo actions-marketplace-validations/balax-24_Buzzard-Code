@@ -1,120 +1,155 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { spawn } from "child_process";
+import * as fs from "fs";
 import * as path from "path";
-import { RuntimeBridge } from "./runtimeBridge";
-import { Decision } from "../shared/types";
+import { EngineEvent, ImportSource, Reply, WINDOW_METHODS } from "../shared/types";
+import { Engine, findEngine } from "./engine";
 
-let mainWindow: BrowserWindow | null = null;
-const bridge = new RuntimeBridge();
-let currentWorkspace = process.cwd();
+const MAX_RECENT = 8;
+const IMPORT_SOURCES: ImportSource[] = ["claude", "codex", "antigravity", "chatgpt"];
+const REPOSITORY = path.resolve(__dirname, "../../../..");
 
-function createWindow(): void {
-  mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 850,
-    minWidth: 900,
-    minHeight: 600,
-    backgroundColor: "#0f1117",
-    titleBarStyle: "hiddenInset",
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-  });
+let window: BrowserWindow | null = null;
+let workspace = "";
+let closing = false;
+const reports = new Set<string>(); // only reports the engine itself wrote may be opened
 
-  // Forward bridge events to renderer
-  bridge.on("delta", (text) => mainWindow?.webContents.send("runtime:delta", text));
-  bridge.on("tool_started", (ev) => mainWindow?.webContents.send("runtime:tool_started", ev));
-  bridge.on("tool_finished", (ev) => mainWindow?.webContents.send("runtime:tool_finished", ev));
-  bridge.on("approval_requested", (req) => mainWindow?.webContents.send("runtime:approval_requested", req));
-  bridge.on("evidence", (data) => mainWindow?.webContents.send("runtime:evidence", data));
-  bridge.on("run_finished", (ev) => mainWindow?.webContents.send("runtime:run_finished", ev));
-  bridge.on("log", (line) => mainWindow?.webContents.send("runtime:log", line));
-
-  // In development, load from Vite dev server if available, otherwise built html
-  if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
-  } else {
-    mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+const program = () => findEngine(process.resourcesPath, REPOSITORY);
+const engine = new Engine(program, (event: EngineEvent) => {
+  if (event.method === "check/finished" && event.params.report) reports.add(event.params.report);
+  if (event.method === "approval/requested" || event.method === "check/finished" || event.method === "run/finished") {
+    if (window && !window.isFocused()) window.flashFrame(true);
   }
+  window?.webContents.send("engine:event", event);
+});
 
-  mainWindow.on("closed", () => {
-    mainWindow = null;
-  });
+// --- recent projects ----------------------------------------------------------------------------
+
+const recentFile = () => path.join(app.getPath("userData"), "recent-projects.json");
+
+function recentProjects(): string[] {
+  try {
+    const saved: unknown = JSON.parse(fs.readFileSync(recentFile(), "utf8"));
+    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string" && fs.existsSync(item)) : [];
+  } catch {
+    return []; // nothing saved yet, or an unreadable file: start with an empty list
+  }
 }
 
-// App lifecycle
-app.whenReady().then(() => {
-  createWindow();
+function remember(project: string): void {
+  const list = [project, ...recentProjects().filter((item) => item !== project)].slice(0, MAX_RECENT);
+  try {
+    fs.writeFileSync(recentFile(), JSON.stringify(list, null, 2));
+  } catch (error) {
+    console.warn("The list of recent projects could not be saved", error);
+  }
+}
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+// --- requests from the window -------------------------------------------------------------------
+
+async function reply<T>(work: () => Promise<T>): Promise<Reply<T>> {
+  try {
+    return { ok: true, value: await work() };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+ipcMain.handle("project:open", (_event, folder: unknown) =>
+  reply(async () => {
+    if (typeof folder !== "string" || !path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Error("This folder does not exist any more.");
+    const info = await engine.open(folder);
+    workspace = info.workspace;
+    remember(folder);
+    return info;
+  }));
+
+ipcMain.handle("engine:request", (_event, method: unknown, params: unknown) =>
+  reply(async () => {
+    if (!(WINDOW_METHODS as readonly unknown[]).includes(method)) throw new Error("Unknown request.");
+    return engine.request(method as string, (params ?? {}) as Record<string, unknown>);
+  }));
+
+ipcMain.handle("project:recent", () => recentProjects());
+
+ipcMain.handle("project:choose", async () => {
+  if (!window) return null;
+  const chosen = await dialog.showOpenDialog(window, { title: "Open a project", properties: ["openDirectory"] });
+  return chosen.canceled ? null : chosen.filePaths[0] ?? null;
 });
 
-app.on("window-all-closed", async () => {
-  await bridge.shutdown();
-  if (process.platform !== "darwin") {
-    app.quit();
+ipcMain.handle("session:choose", async () => {
+  if (!window) return null;
+  const chosen = await dialog.showOpenDialog(window, {
+    title: "Choose a saved session", properties: ["openFile"], filters: [{ name: "Sessions", extensions: ["jsonl", "json"] }],
+  });
+  return chosen.canceled ? null : chosen.filePaths[0] ?? null;
+});
+
+ipcMain.handle("session:import", (_event, source: ImportSource, file: unknown) =>
+  reply(async () => {
+    if (!IMPORT_SOURCES.includes(source) || typeof file !== "string" || !fs.existsSync(file)) throw new Error("Choose a saved session first.");
+    if (!workspace) throw new Error("Open a project first.");
+    return engine.importSession(source, file, workspace);
+  }));
+
+ipcMain.handle("report:open", async (_event, file: unknown) => {
+  if (typeof file === "string" && reports.has(file)) await shell.openPath(file);
+});
+
+ipcMain.handle("model:setup", () => {
+  // Setup asks for keys in its own terminal window, so that they never pass through this app's window
+  const { command, args } = program();
+  const line = [command, ...args, "setup"].map((part) => `"${part}"`).join(" ");
+  if (process.platform === "win32") {
+    spawn("cmd.exe", ["/d", "/s", "/c", `"start "Buzzard setup" ${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
   }
 });
 
-// IPC Handlers
-ipcMain.handle("runtime:initialize", async (_event, workspace: string) => {
-  currentWorkspace = workspace;
-  await bridge.start(workspace);
-  return bridge.initialize(workspace);
-});
+// --- window -------------------------------------------------------------------------------------
 
-ipcMain.handle("runtime:startRun", async (_event, goal: string, planMode?: boolean, attempts?: number) => {
-  return bridge.startRun(goal, planMode, attempts);
-});
-
-ipcMain.handle("runtime:cancelRun", async () => {
-  return bridge.cancelRun();
-});
-
-ipcMain.handle("runtime:respondApproval", async (_event, requestId: string, decision: Decision) => {
-  return bridge.respondApproval(requestId, decision);
-});
-
-ipcMain.handle("runtime:setPlanMode", async (_event, enabled: boolean) => {
-  return bridge.setPlanMode(enabled);
-});
-
-ipcMain.handle("runtime:listTasks", async () => {
-  return bridge.listTasks();
-});
-
-ipcMain.handle("runtime:resumeRun", async (_event, taskId: string) => {
-  return bridge.resumeRun(taskId);
-});
-
-ipcMain.handle("runtime:importSession", async (_event, sourceType: any, filePath: string) => {
-  return bridge.importSession(sourceType, filePath, currentWorkspace);
-});
-
-// Native file / folder pickers
-ipcMain.handle("dialog:selectDirectory", async () => {
-  if (!mainWindow) return null;
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ["openDirectory"],
+function createWindow(): void {
+  window = new BrowserWindow({
+    width: 1240,
+    height: 840,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: "Buzzard Go",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0d14" : "#f3f3f6",
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  if (result.canceled || result.filePaths.length === 0) return null;
-  return result.filePaths[0];
-});
-
-ipcMain.handle("dialog:selectFile", async (_event, filters) => {
-  if (!mainWindow) return null;
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ["openFile"],
-    filters: filters || [
-      { name: "Transcripts & Exports", extensions: ["jsonl", "json", "txt"] },
-      { name: "All Files", extensions: ["*"] },
-    ],
+  window.once("ready-to-show", () => {
+    if (process.env.BUZZARD_GO_TEST) { // drawn, but off the screen and without taking the focus
+      window?.setPosition(-4000, 0);
+      window?.showInactive();
+    } else window?.show();
   });
-  if (result.canceled || result.filePaths.length === 0) return null;
-  return result.filePaths[0];
-});
+  window.on("focus", () => window?.flashFrame(false));
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => {
+    if (event.url !== window?.webContents.getURL()) event.preventDefault(); // only a reload is allowed
+  });
+  window.on("closed", () => (window = null));
+  void window.loadFile(path.join(__dirname, "../renderer/index.html"));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
+  void app.whenReady().then(() => {
+    if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+    createWindow();
+  });
+  app.on("window-all-closed", () => app.quit());
+  app.on("before-quit", (event) => {
+    if (closing) return;
+    event.preventDefault(); // the engine removes its temporary copies of the project first
+    closing = true;
+    void engine.close().finally(() => app.quit());
+  });
+}

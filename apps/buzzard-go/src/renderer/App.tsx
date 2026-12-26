@@ -1,230 +1,67 @@
-import React, { useState, useEffect } from "react";
-import { Sidebar } from "./components/Sidebar";
-import { ChatView } from "./components/ChatView";
+import React, { useEffect, useState } from "react";
+import { FolderOpen, Gavel, MessageSquare, ScanLine, X } from "lucide-react";
 import { ApprovalModal } from "./components/ApprovalModal";
-import { ImportModal } from "./components/ImportModal";
-import { ApprovalRequest, Decision, Message, RunFinishedEvent, TaskSummary, ToolEvent } from "../shared/types";
+import { BuzzardMark } from "./components/BuzzardMark";
+import { ChatView } from "./components/ChatView";
+import { TrialView } from "./components/TrialView";
+import { Welcome } from "./components/Welcome";
+import { XrayView } from "./components/XrayView";
+import { useBuzzard, Work } from "./useBuzzard";
+
+const SCREENS: { id: Work; label: string; icon: typeof Gavel }[] = [
+  { id: "xray", label: "X-ray", icon: ScanLine },
+  { id: "trial", label: "Trial", icon: Gavel },
+  { id: "chat", label: "Chat", icon: MessageSquare },
+];
 
 export const App: React.FC = () => {
-  const [workspace, setWorkspace] = useState<string>("");
-  const [model, setModel] = useState<string>("");
-  const [planMode, setPlanMode] = useState<boolean>(false);
-  const [tasks, setTasks] = useState<TaskSummary[]>([]);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const buzzard = useBuzzard();
+  const { state } = buzzard;
+  const [screen, setScreen] = useState<Work>("xray");
+  const folder = state.engine?.workspace.split(/[\\/]/).filter(Boolean).pop();
 
-  // Active run state
-  const [currentDelta, setCurrentDelta] = useState<string>("");
-  const [activeTools, setActiveTools] = useState<ToolEvent[]>([]);
-  const [latestEvidence, setLatestEvidence] = useState<string | null>(null);
+  const choose = async () => {
+    const chosen = await window.buzzard.chooseProject();
+    if (chosen) await buzzard.open(chosen);
+  };
 
-  // Modals
-  const [pendingApproval, setPendingApproval] = useState<ApprovalRequest | null>(null);
-  const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
-
-  // Initialize runtime on mount
   useEffect(() => {
-    // Default initial workspace
-    const initDefault = async () => {
-      try {
-        const info = await window.buzzard.initialize(".");
-        setWorkspace(info.workspace);
-        setModel(info.model);
-        refreshTasks();
-      } catch (e) {
-        console.error("Initialization error:", e);
-      }
-    };
-    initDefault();
-
-    // Event Subscriptions
-    const unsubDelta = window.buzzard.onDelta((text) => {
-      setCurrentDelta((prev) => prev + text);
-    });
-
-    const unsubToolStarted = window.buzzard.onToolStarted((ev) => {
-      setActiveTools((prev) => [...prev, ev]);
-    });
-
-    const unsubToolFinished = window.buzzard.onToolFinished((ev) => {
-      setActiveTools((prev) =>
-        prev.map((t) => (t.tool === ev.tool && t.status === "started" ? { ...t, ...ev } : t))
-      );
-    });
-
-    const unsubApproval = window.buzzard.onApprovalRequested((req) => {
-      setPendingApproval(req);
-    });
-
-    const unsubEvidence = window.buzzard.onEvidence((data) => {
-      setLatestEvidence(data.report);
-    });
-
-    const unsubFinished = window.buzzard.onRunFinished((ev: RunFinishedEvent) => {
-      setIsRunning(false);
-
-      // Package assistant message
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `msg-${Date.now()}`,
-          role: "assistant",
-          content: ev.finalAnswer || currentDelta || (ev.status === "completed" ? "Task completed successfully." : `Task ${ev.status}.`),
-          timestamp: Date.now(),
-          tools: [...activeTools],
-          evidence: latestEvidence || undefined,
-        },
-      ]);
-
-      setCurrentDelta("");
-      setActiveTools([]);
-      setPendingApproval(null);
-      refreshTasks();
-    });
-
-    return () => {
-      unsubDelta();
-      unsubToolStarted();
-      unsubToolFinished();
-      unsubApproval();
-      unsubEvidence();
-      unsubFinished();
-    };
-  }, [currentDelta, activeTools, latestEvidence]);
-
-  const refreshTasks = async () => {
-    try {
-      const list = await window.buzzard.listTasks();
-      setTasks(list || []);
-    } catch (e) {
-      console.warn("Could not refresh tasks", e);
-    }
-  };
-
-  const handleChangeWorkspace = async () => {
-    const selected = await window.buzzard.selectDirectory();
-    if (selected && selected !== workspace) {
-      try {
-        const info = await window.buzzard.initialize(selected);
-        setWorkspace(info.workspace);
-        setModel(info.model);
-        setMessages([]);
-        refreshTasks();
-      } catch (e: any) {
-        alert(`Failed to switch workspace: ${e.message}`);
-      }
-    }
-  };
-
-  const handleTogglePlanMode = async () => {
-    try {
-      const next = !planMode;
-      const res = await window.buzzard.setPlanMode(next);
-      setPlanMode(res);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleSendMessage = async (text: string) => {
-    const userMsg: Message = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: text,
-      timestamp: Date.now(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setIsRunning(true);
-    setCurrentDelta("");
-    setActiveTools([]);
-    setLatestEvidence(null);
-
-    try {
-      await window.buzzard.startRun(text, planMode);
-    } catch (e: any) {
-      setIsRunning(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: "assistant",
-          content: `Error: ${e.message}`,
-          timestamp: Date.now(),
-        },
-      ]);
-    }
-  };
-
-  const handleCancelRun = async () => {
-    await window.buzzard.cancelRun();
-    setIsRunning(false);
-  };
-
-  const handleRespondApproval = async (decision: Decision) => {
-    if (!pendingApproval) return;
-    const reqId = pendingApproval.requestId;
-    setPendingApproval(null);
-    await window.buzzard.respondApproval(reqId, decision);
-  };
-
-  const handleResumeTask = async (taskId: string) => {
-    setIsRunning(true);
-    setCurrentDelta("");
-    setActiveTools([]);
-    setLatestEvidence(null);
-    try {
-      await window.buzzard.resumeRun(taskId);
-    } catch (e: any) {
-      setIsRunning(false);
-      alert(`Failed to resume task: ${e.message}`);
-    }
-  };
-
-  const handleNewChat = () => {
-    setMessages([]);
-    setCurrentDelta("");
-    setActiveTools([]);
-    setLatestEvidence(null);
-  };
+    document.title = folder ? `${folder} · Buzzard Go` : "Buzzard Go";
+  }, [folder]);
 
   return (
-    <div style={{ display: "flex", width: "100vw", height: "100vh" }}>
-      <Sidebar
-        workspace={workspace}
-        onChangeWorkspace={handleChangeWorkspace}
-        model={model}
-        planMode={planMode}
-        onTogglePlanMode={handleTogglePlanMode}
-        tasks={tasks}
-        onResumeTask={handleResumeTask}
-        onOpenImport={() => setIsImportOpen(true)}
-        onNewChat={handleNewChat}
-        isRunning={isRunning}
-      />
-
-      <ChatView
-        messages={messages}
-        currentDelta={currentDelta}
-        activeTools={activeTools}
-        latestEvidence={latestEvidence}
-        onClearEvidence={() => setLatestEvidence(null)}
-        isRunning={isRunning}
-        onSendMessage={handleSendMessage}
-        onCancelRun={handleCancelRun}
-      />
-
-      {pendingApproval && (
-        <ApprovalModal request={pendingApproval} onRespond={handleRespondApproval} />
-      )}
-
-      <ImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        onImportComplete={(sessionId) => {
-          refreshTasks();
-          handleResumeTask(sessionId);
-        }}
-      />
+    <div className="app">
+      <nav className="rail" aria-label="Main">
+        <div className="brand"><BuzzardMark /> Buzzard Go</div>
+        {state.engine && (
+          <>
+            <button className="project" onClick={() => void choose()} disabled={state.working !== null} title={state.engine.workspace}>
+              <FolderOpen size={16} aria-hidden />
+              <span><strong>{folder}</strong><small>{state.project?.branch || "Open another project"}</small></span>
+            </button>
+            {SCREENS.map(({ id, label, icon: Icon }) => (
+              <button key={id} className="screen" aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>
+                <Icon size={18} aria-hidden /> {label}
+                {state.working === id && <span className="pulse" role="status" aria-label="Working" />}
+              </button>
+            ))}
+          </>
+        )}
+        <p className="motto">The model proposes.<br />Code decides.</p>
+      </nav>
+      <main>
+        {state.problem && (
+          <div className="problem" role="alert">
+            <p>{state.problem}</p>
+            <button className="quiet" onClick={() => buzzard.setProblem(null)} aria-label="Dismiss"><X size={16} /></button>
+          </div>
+        )}
+        {!state.engine ? <Welcome opening={state.opening} onOpen={buzzard.open} onChoose={choose} />
+          : screen === "xray" ? <XrayView buzzard={buzzard} />
+          : screen === "trial" ? <TrialView buzzard={buzzard} />
+          : <ChatView buzzard={buzzard} />}
+      </main>
+      {state.approval && <ApprovalModal request={state.approval} onDecide={buzzard.decide} />}
     </div>
   );
 };

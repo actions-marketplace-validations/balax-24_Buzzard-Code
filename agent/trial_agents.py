@@ -18,11 +18,12 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from agent.best_of import BestOfError
 from sandbox.container import _terminate_process_tree
@@ -45,6 +46,7 @@ _NAME = re.compile(r"^[A-Za-z0-9][\w.-]{0,39}$")
 _MODEL = re.compile(r"^[A-Za-z0-9][\w./:-]{0,99}$")
 _TERMINAL_CODES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]")
 _STATUS_TIMEOUT_SECONDS = 30.0
+_POLL_SECONDS = 0.5
 
 
 def _own_command() -> List[str]:
@@ -177,18 +179,46 @@ def _agent_environment(worktree: Path) -> Dict[str, str]:
     return environment
 
 
-def _run_agent(arguments: List[str], worktree: Path, log: Path, timeout: float) -> str:
-    """Runs one agent to completion; returns an error message, or an empty string."""
+def _new_output(log: Path, position: int) -> Tuple[str, int]:
+    """Whole lines that the agent printed after `position`, without terminal codes, and the new position."""
+    with log.open("rb") as stream:
+        stream.seek(position)
+        data = stream.read(65536)
+    end = data.rfind(b"\n") + 1
+    return _TERMINAL_CODES.sub("", data[:end].decode("utf-8", "replace")), position + end
+
+
+def _run_agent(arguments: List[str], worktree: Path, log: Path, timeout: float,
+               output: Optional[Callable[[str], None]] = None, stop: Optional[threading.Event] = None) -> str:
+    """
+    Runs one agent to completion; returns an error message, or an empty string. `output` receives what it
+    prints while it works, and setting `stop` ends it.
+    """
+    position = 0
+    deadline = time.monotonic() + timeout
     try:
-        with log.open("wb") as output:
+        with log.open("wb") as log_file:
             process = subprocess.Popen(arguments, cwd=str(worktree),
                                        env=_agent_environment(worktree), stdin=subprocess.DEVNULL,
-                                       stdout=output, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
+                                       stdout=log_file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
             try:
-                code = process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _terminate_process_tree(process)
-                return f"did not finish within {timeout:.0f} s"
+                while True:
+                    try:
+                        code = process.wait(timeout=min(_POLL_SECONDS, max(deadline - time.monotonic(), 0.01)))
+                    except subprocess.TimeoutExpired:
+                        code = None
+                    if output is not None:
+                        text, position = _new_output(log, position)
+                        if text:
+                            output(text)
+                    if code is not None:
+                        break
+                    if stop is not None and stop.is_set():
+                        _terminate_process_tree(process)
+                        return "was stopped"
+                    if time.monotonic() >= deadline:
+                        _terminate_process_tree(process)
+                        return f"did not finish within {timeout:.0f} s"
             except BaseException:  # Ctrl+C must not leave agents running
                 _terminate_process_tree(process)
                 raise
@@ -208,8 +238,13 @@ def _last_words(log: Path) -> str:
 
 def trial_agents(root: Path, task: str, agents: List[AgentSpec], jobs: int = 2,
                  timeout: float = DEFAULT_AGENT_TIMEOUT_SECONDS,
-                 progress: Callable[[str], None] = lambda message: None) -> Tuple[TrialResult, Path]:
-    """Gives every agent the same task and starting point, then holds the trial."""
+                 progress: Callable[[str], None] = lambda message: None,
+                 output: Optional[Callable[[str, str], None]] = None,
+                 stop: Optional[threading.Event] = None) -> Tuple[TrialResult, Path]:
+    """
+    Gives every agent the same task and starting point, then holds the trial. `output` receives an agent's
+    name and what it prints; setting `stop` ends the agents that are still working.
+    """
     prompt = task.strip() + TASK_NOTE
     commands = {agent.name: agent.arguments(prompt) for agent in agents}  # fail before any agent starts
     try:
@@ -222,7 +257,8 @@ def trial_agents(root: Path, task: str, agents: List[AgentSpec], jobs: int = 2,
                 started = time.monotonic()
                 worktree = worktrees[agent.name]
                 contestant.error = _run_agent(commands[agent.name], worktree,
-                                              court.case_directory / f"{agent.name}.log", timeout)
+                                              court.case_directory / f"{agent.name}.log", timeout,
+                                              None if output is None else lambda text: output(agent.name, text), stop)
                 contestant.seconds = time.monotonic() - started
                 if not contestant.error:
                     contestant.commit = court.record_solution(worktree)

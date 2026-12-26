@@ -28,6 +28,7 @@ from typing import Any, Callable, Dict, IO, Optional
 
 from agent.run_session import ALLOW, ALLOW_SESSION, DECISIONS, DENY, ApprovalRequest, RunSession
 from core.config import redact_secrets
+from runtime.checks import CheckInputError, Checks
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ class StdioRuntimeServer:
         self._run_metrics_lock = threading.Lock()
         self.session: Optional[RunSession] = None
         self.workspace: Optional[str] = None
+        self.checks: Optional[Checks] = None
         self._engineer = None
 
     @property
@@ -157,6 +159,11 @@ class StdioRuntimeServer:
             "memory/clear": self._memory_clear,
             "memory/setEnabled": self._memory_set_enabled,
             "edit/undo": self._edit_undo,
+            "project/info": lambda values: self.checks.project_info(values),
+            "agents/list": lambda values: self.checks.agents_list(values),
+            "check/xray": lambda values: self._check_start(self.checks.xray, values),
+            "check/trial": lambda values: self._check_start(self.checks.trial, values),
+            "check/useSolution": self._check_use_solution,
             "engineering/impact": self._engineering_impact,
             "engineering/testSelection": self._engineering_test_selection,
             "engineering/plan": self._engineering_plan,
@@ -215,6 +222,7 @@ class StdioRuntimeServer:
             on_delta=lambda text: self.notify("run/delta", {"text": text}),
             event_bus=bus,
         )
+        self.checks = Checks(Path(self.workspace), self.notify, self._ask_approval, self.session.stop_event)
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "serverInfo": {"name": "buzzard-code"},
@@ -234,6 +242,7 @@ class StdioRuntimeServer:
                 "subagents": True,
                 "resume": True,
                 "engineeringIntelligence": True,
+                "checks": True,
             },
         }
 
@@ -313,6 +322,34 @@ class StdioRuntimeServer:
             "error": outcome.error,
             "metrics": metrics,
         })
+
+    # -- checks --------------------------------------------------------------------------
+    def _check_start(self, prepare: Callable[[Dict[str, Any]], Any], params: Dict[str, Any]) -> Dict[str, Any]:
+        """Runs an X-ray or a trial on the task thread; it ends with a check/finished notification."""
+        assert self.session is not None
+        self._refuse_while_busy()
+        try:
+            run_id, work = prepare(params)
+        except CheckInputError as error:
+            raise RpcError(INVALID_PARAMS, str(error)) from None
+        self.session.stop_event.clear()
+        self._run_thread = threading.Thread(target=work, daemon=True)
+        self._run_thread.start()
+        return {"runId": run_id}
+
+    def _check_use_solution(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        assert self.session is not None and self.checks is not None
+        self._refuse_while_busy()
+        if self.session.plan_mode:
+            raise RpcError(INVALID_REQUEST, "Plan mode is on, so files cannot be changed.")
+        try:
+            return self.checks.use_solution(params)
+        except CheckInputError as error:
+            raise RpcError(INVALID_PARAMS, str(error)) from None
+
+    def _refuse_while_busy(self) -> None:
+        if self._run_thread is not None and self._run_thread.is_alive():
+            raise RpcError(BUSY, "A task is already running; cancel it or wait until it finishes.")
 
     def _run_cancel(self, params: Dict[str, Any]) -> Dict[str, Any]:
         assert self.session is not None

@@ -1,0 +1,213 @@
+"""
+X-rays and trials for the runtime protocol (stdio_server.py), so a desktop app or editor can run them.
+
+A check runs on the runtime's one task thread, like an agent's task, so only one of them runs at a time.
+Checks execute the project's code, and a trial also starts other coding agents. The runtime therefore
+asks the client first, through the same approval request that edits and commands use.
+
+Cancelling takes effect at the next step of a check; agents that are working are stopped at once.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from agent.run_session import DENY, ApprovalRequest
+
+logger = logging.getLogger(__name__)
+
+MAX_TASK_CHARACTERS = 8000
+MAX_BRANCHES = 200
+
+
+class CheckInputError(ValueError):
+    """The request is not usable; the message goes back to the client."""
+
+
+class _Cancelled(Exception):
+    """Raised at the next progress step after the client cancelled."""
+
+
+def _text(params: Dict[str, Any], name: str, limit: int = 300) -> Optional[str]:
+    value = params.get(name)
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > limit:
+        raise CheckInputError(f"{name} must be a string of at most {limit} characters.")
+    return value.strip() or None
+
+
+def _names(params: Dict[str, Any], name: str) -> List[str]:
+    value = params.get(name) or []
+    if not isinstance(value, list) or not all(isinstance(item, str) and 0 < len(item) <= 500 for item in value):
+        raise CheckInputError(f"{name} must be a list of names.")
+    return value
+
+
+class Checks:
+    """The check methods of one runtime. `notify` sends to the client, `ask` waits for its approval."""
+
+    def __init__(self, workspace: Path, notify: Callable[[str, Dict[str, Any]], None],
+                 ask: Callable[[ApprovalRequest], str], stop: threading.Event):
+        self.workspace = workspace
+        self.notify = notify
+        self.ask = ask
+        self.stop = stop
+        self._patches: Dict[str, bytes] = {}  # the cleared solutions of the last trial
+
+    # -- information ---------------------------------------------------------------------
+    def _git(self, *arguments: str) -> Optional[str]:
+        try:
+            answer = subprocess.run(["git", "-C", str(self.workspace), *arguments], capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=30, check=False, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return answer.stdout if answer.returncode == 0 else None
+
+    def project_info(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """What a client needs to say why a check cannot run here, before anybody starts one."""
+        from cli.setup_wizard import is_first_run
+        from verification.coding_verifier import detect_project_test_runner, list_changed_files, load_project_settings
+
+        has_git = shutil.which("git") is not None
+        has_commit = has_git and self._git("rev-parse", "--verify", "--quiet", "HEAD") is not None
+        configured = load_project_settings(self.workspace).get("test_command")
+        command = configured if isinstance(configured, str) and configured.strip() else (
+            detect_project_test_runner(str(self.workspace)).get("command"))
+        return {
+            "git": has_git,
+            "repository": has_commit,
+            "python": shutil.which("python") is not None or shutil.which("python3") is not None,
+            "branch": (self._git("rev-parse", "--abbrev-ref", "HEAD") or "").strip() if has_commit else "",
+            "branches": (self._git("for-each-ref", "--sort=-committerdate", f"--count={MAX_BRANCHES}",
+                                   "--format=%(refname:short)", "refs/heads") or "").split() if has_commit else [],
+            "changedFiles": list_changed_files(self.workspace) if has_commit else [],
+            "testCommand": command or "",
+            "modelConfigured": not is_first_run(),
+        }
+
+    def agents_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from agent.trial_agents import PRESETS, agent_status
+
+        with ThreadPoolExecutor(max_workers=len(PRESETS)) as pool:
+            found = list(pool.map(agent_status, PRESETS))
+        return {"agents": [{"name": item.name, "installed": item.program is not None, "signedIn": item.signed_in,
+                            "advice": item.advice} for item in found]}
+
+    # -- checks --------------------------------------------------------------------------
+    def xray(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """Returns (run id, work for the task thread). Raises CheckInputError before anything starts."""
+        from verification.xray import run_xray
+        from verification.xray_demo import run_demo
+        from verification.xray_report import save_report
+
+        revisions, only, demo = _text(params, "revisions"), _text(params, "function"), params.get("demo") is True
+
+        def work(progress: Callable[[str], None]) -> Dict[str, Any]:
+            change = ""
+            if demo:
+                result, directory, change = run_demo(progress)
+            else:
+                result, directory = run_xray(self.workspace, revisions, only=only, progress=progress)
+            return {"result": {**result.to_dict(), "change": change}, "report": str(save_report(result, directory, change))}
+
+        return self._check("xray", work, None if demo else {
+            "runs": ["the project's tests, once", "the affected functions, old and new, with many inputs"],
+            "note": "Writing files, starting programs and using the network are refused while functions are called with "
+                    "made-up inputs. That prevents accidents; it is not a sandbox."})
+
+    def trial(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """Like xray(). Either agents with a task, or existing branches."""
+        from agent.trial_agents import parse_agents, trial_agents
+        from verification.trial import DEFAULT_TASK, TrialError, trial_branches
+        from verification.trial_demo import run_demo
+        from verification.trial_report import save_case
+
+        task, base = _text(params, "task", MAX_TASK_CHARACTERS), _text(params, "base")
+        agents, branches, demo = _names(params, "agents"), _names(params, "branches"), params.get("demo") is True
+        runs = ["the project's tests, with every solution's code and tests"]
+        specs = []
+        if not demo:
+            if bool(agents) == bool(branches):
+                raise CheckInputError("Give either agents or branches.")
+            if agents and not task:
+                raise CheckInputError("The agents need a task.")
+            if branches and len(branches) < 2:
+                raise CheckInputError("A trial needs at least two branches.")
+            try:
+                specs = parse_agents(agents) if agents else []
+            except TrialError as error:
+                raise CheckInputError(str(error)) from None
+            runs = [*(f"{spec.name}: {' '.join(spec.command)}" for spec in specs), *runs]
+
+        def output(name: str, text: str) -> None:
+            self.notify("check/agentOutput", {"name": name, "text": text})
+
+        def work(progress: Callable[[str], None]) -> Dict[str, Any]:
+            self._patches = {}
+            if demo:
+                result, directory = run_demo(progress=progress)
+            elif specs:
+                result, directory = trial_agents(self.workspace, task or "", specs, progress=progress, output=output, stop=self.stop)
+            else:
+                result, directory = trial_branches(self.workspace, branches, base, task or DEFAULT_TASK, progress=progress)
+            if not demo:
+                self._patches = {item.name: result.patches[item.name] for item in result.contestants
+                                 if item.cleared and result.patches.get(item.name)}
+            return {"result": result.to_dict(), "usable": sorted(self._patches), "report": str(save_case(result, directory)),
+                    "patches": {name: patch.decode("utf-8", "replace")[:200_000] for name, patch in result.patches.items()}}
+
+        return self._check("trial", work, None if demo else {
+            "runs": runs, "note": "Agents and tests run as you, on your computer, without isolation. Each agent works on its own "
+                                  "copy; your files stay as they are."})
+
+    def _check(self, kind: str, work: Callable[[Callable[[str], None]], Dict[str, Any]],
+               approval: Optional[Dict[str, Any]]) -> Tuple[str, Callable[[], None]]:
+        run_id = f"{kind}-{uuid.uuid4().hex[:8]}"
+
+        def progress(text: str) -> None:
+            if self.stop.is_set():
+                raise _Cancelled
+            self.notify("check/progress", {"runId": run_id, "text": text})
+
+        def run() -> None:
+            from verification.trial import TrialError
+            from verification.xray import XrayError
+
+            finished: Dict[str, Any] = {"runId": run_id, "kind": kind, "status": "completed"}
+            try:
+                if approval is not None and self.ask(ApprovalRequest(
+                        f"approval-{uuid.uuid4().hex[:10]}", f"check.{kind}", approval, "HIGH", None)) == DENY:
+                    raise _Cancelled
+                finished.update(work(progress))
+            except _Cancelled:
+                finished["status"] = "cancelled"
+            except (TrialError, XrayError) as error:
+                finished.update(status="cancelled" if self.stop.is_set() else "failed", error=str(error))
+            except Exception as error:  # the client must always hear that the check ended
+                logger.exception("%s failed", kind)
+                finished.update(status="failed", error=f"{type(error).__name__}: {error}")
+            self.notify("check/finished", finished)
+
+        return run_id, run
+
+    def use_solution(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Applies one cleared solution of the last trial to the project; nothing changes when it does not fit."""
+        from verification.trial import TrialError, apply_patch
+
+        name = _text(params, "name")
+        if name not in self._patches:
+            raise CheckInputError("The last trial has no cleared solution with that name.")
+        try:
+            apply_patch(self.workspace, self._patches[name])
+        except TrialError as error:
+            raise CheckInputError(str(error)) from None
+        self._patches = {}  # the project is different now, so the other solutions no longer fit
+        return {"applied": name}

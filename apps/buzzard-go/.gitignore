@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+engine/
 *.tsbuildinfo
 *.log
 .DS_Store

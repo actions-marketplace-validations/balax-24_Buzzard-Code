@@ -73,20 +73,29 @@ def _write(root: Path, body: str, tests: str) -> None:
     (root / "test_bill.py").write_text(tests, encoding="utf-8")
 
 
+def demo_python() -> str:
+    """A Python that can run the demo's tests: this one, or for the packaged app the one on PATH."""
+    candidates = [shutil.which("python"), shutil.which("python3")] if getattr(sys, "frozen", False) else [sys.executable]
+    for candidate in filter(None, candidates):
+        probe = subprocess.run([candidate, "-m", "pytest", "--version"], capture_output=True, timeout=60, check=False,
+                               stdin=subprocess.DEVNULL)
+        if probe.returncode == 0:
+            return candidate
+    raise TrialError("the example runs real tests and needs Python with pytest: python -m pip install pytest")
+
+
 def run_demo(jobs: int = 2, progress: Callable[[str], None] = lambda message: None) -> Tuple[TrialResult, Path]:
     """Creates the project in a temporary folder, holds the trial and removes the project."""
     if shutil.which("git") is None:
         raise TrialError("git is not installed")
-    probe = subprocess.run([sys.executable, "-m", "pytest", "--version"], capture_output=True, timeout=60, check=False)
-    if getattr(sys, "frozen", False) or probe.returncode != 0:
-        raise TrialError("the demo runs real tests and needs pytest: python -m pip install pytest")
+    python = demo_python()
     with tempfile.TemporaryDirectory(prefix="buzzard-demo-", ignore_cleanup_errors=True) as folder:
         root = Path(folder)
         _git(root, "init", "-q", "-b", "main")
         _write(root, _BASE, _TESTS)
         (root / ".buzzard").mkdir()
         (root / ".buzzard" / "project.json").write_text(
-            json.dumps({"test_command": f'"{sys.executable}" -m pytest -q', "coverage": "off"}), encoding="utf-8")
+            json.dumps({"test_command": f'"{python}" -m pytest -q', "coverage": "off"}), encoding="utf-8")
         _git(root, "add", ".")
         _git(root, "commit", "-qm", "Start")
         for name, (body, tests) in SOLUTIONS.items():

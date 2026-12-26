@@ -10,13 +10,12 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Callable, Tuple
 
 from verification.trial import TrialError
-from verification.trial_demo import _git
+from verification.trial_demo import _git, demo_python
 from verification.xray import XrayError, XrayResult, run_xray
 
 DEMO_CHANGE = "Tidy up shipping.py. No change in behaviour, all tests pass."
@@ -70,12 +69,13 @@ def test_order_total():
 
 def run_demo(progress: Callable[[str], None] = lambda message: None) -> Tuple[XrayResult, Path, str]:
     """Creates the project in a temporary folder, examines the change and removes the project. Also returns the diff."""
-    probe = subprocess.run([sys.executable, "-m", "pytest", "--version"], capture_output=True, timeout=60, check=False)
-    if getattr(sys, "frozen", False) or probe.returncode != 0:
-        raise XrayError("the demo runs real tests and needs pytest: python -m pip install pytest")
+    try:
+        python = demo_python()
+    except TrialError as error:
+        raise XrayError(str(error)) from error
     with tempfile.TemporaryDirectory(prefix="buzzard-demo-", ignore_cleanup_errors=True) as folder:
         root = Path(folder)
-        command = f'"{sys.executable}" -m pytest -q'
+        command = f'"{python}" -m pytest -q'
         files = {"shipping.py": BEFORE, "checkout.py": CHECKOUT, "test_shop.py": TESTS,
                  ".buzzard/project.json": json.dumps({"test_command": command})}
         (root / ".buzzard").mkdir()
@@ -88,7 +88,7 @@ def run_demo(progress: Callable[[str], None] = lambda message: None) -> Tuple[Xr
         except (TrialError, OSError) as error:
             raise XrayError(str(error)) from error
         (root / "shipping.py").write_text(AFTER, encoding="utf-8")
-        tests = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=root, capture_output=True,
+        tests = subprocess.run([python, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=root, capture_output=True,
                                text=True, timeout=120, check=False, stdin=subprocess.DEVNULL)
         if tests.returncode != 0:
             raise XrayError(f"the demo's own tests did not pass: {tests.stdout[-300:]}")

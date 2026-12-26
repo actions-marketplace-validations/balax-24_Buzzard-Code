@@ -1,53 +1,39 @@
-# Buzzard Go Desktop Application
+# Buzzard Go
 
-**Buzzard Go** is the Windows-first desktop workspace and agent supervisor for Buzzard Code.
+The Windows desktop app for Buzzard Code. It holds the engine, so people do not need a terminal or a Buzzard installation.
 
-Built on the core principle: **the model proposes, code decides**.
+| Screen | What it does |
+|---|---|
+| **X-ray** | Compares uncommitted changes, a branch or the last commit, and shows every input that gets a different answer |
+| **Trial** | Gives one task to several installed agents, or takes existing branches; shows each agent's output, the verdict and the code, and puts the chosen solution into the project (uncommitted) |
+| **Chat** | Buzzard's own agent, with approvals and the Evidence Report; also continues sessions from Claude Code, Codex, Antigravity and ChatGPT |
 
-## Key Capabilities
+Users need Git. X-rays and tests of Python projects also need the project's Python with pytest. Chat needs a model, which "Choose a model" sets up in a separate terminal window, so that keys never pass through the app's window.
 
-1. **Native Agent Workspace:**
-   - Interactive chat interface with real-time streaming tokens and model activity.
-   - Plan Mode toggle enforcing strict read-only operation in code.
-   - Comprehensive Evidence Report viewer rendering authoritative gate results.
+## How it fits together
 
-2. **Authoritative Approval Broker:**
-   - Every file edit, command execution, and network access is visually gated before running.
-   - Inline diff viewer for file modifications and command line previews.
-   - Risk classification badges with one-time or session-wide approval decisions.
-
-3. **Cross-Agent Session Importers:**
-   - Attach and resume transcripts from external coding agents:
-     - Claude Code (`~/.claude/projects/.../*.jsonl`)
-     - Codex CLI (`~/.codex/sessions/.../*.jsonl`)
-     - Antigravity (`~/.gemini/antigravity/brain/.../transcript.jsonl`)
-     - ChatGPT data export (`conversations.json`)
-   - Resumes seamlessly with any configured model through the Buzzard completion gate.
-
-4. **Multi-Task & Workspace Management:**
-   - Native directory switcher with per-workspace task persistence.
-   - Task resumption and durable state replay.
-
-## Architecture
-
-- **Shell:** Electron 33 + TypeScript
-- **Renderer:** React 18 + Vite (Tailwind / Custom CSS)
-- **Engine Sidecar:** Spawns `buzzard serve --stdio` over newline-delimited JSON-RPC 2.0.
-  There are no open network ports or web servers; all communication travels over secure OS process pipes.
+- **Engine:** `resources/engine/buzzard.exe serve --stdio`, one process per open project, spoken to over stdin and stdout ([protocol](../../docs/architecture/RUNTIME_PROTOCOL.md)). There is no network port. During development the repository's `.venv` is used instead.
+- `src/main/` (Electron): `engine.ts` is the connection, `main.ts` the window, the recent projects and an allow-list of what the window may ask for.
+- `src/renderer/` (React): `useBuzzard.ts` holds the whole state in one reducer; the screens are in `components/`.
+- **Approvals** are asked and enforced by the engine. The window only shows the question.
+- The window runs in Electron's sandbox, loads nothing from the network, and cannot open other pages.
+- The look follows [docs/site/DESIGN.md](../../docs/site/DESIGN.md).
 
 ## Development
 
 ```bash
-cd apps/buzzard-go
 npm install
-npm run build
-npm start
+npm start          # needs the repository's .venv
+npm test           # builds, then tests the state and the engine connection
 ```
 
-## Packaging the Windows Installer
+## The installer
 
 ```bash
-cd apps/buzzard-go
-npm run dist
+npm run engine     # packaging/build_app_engine.py: the engine, from a fresh environment
+npm run dist       # release/Buzzard-Go-Setup-<version>.exe
 ```
-Produces `release/Buzzard-Go-Setup-1.0.0.exe` (NSIS one-click installer).
+
+`BUZZARD_GO_TEST=1` draws the window off the screen, for driving the app with `--remote-debugging-port`.
+
+The installer is not signed, so Windows shows "Windows protected your PC" until a certificate is bought.

@@ -61,6 +61,7 @@ MAX_CONTESTANTS = 8
 ORIGINAL_TESTS = "original tests"
 _NO_TESTS = "no test runner was found"
 DEFAULT_TASK = "Implement the change"
+_CACHES = tuple(f":(exclude,glob)**/{name}/**" for name in ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"))
 _IDENTITY = ("-c", "user.name=Buzzard", "-c", "user.email=buzzard@localhost", "-c", "commit.gpgsign=false")
 _NOT_COMPARABLE = re.compile(
     r"^(?:\w+\.)*(?:ImportError|ModuleNotFoundError|AttributeError|NameError)\b"
@@ -339,9 +340,9 @@ class Court:
         return _git(worktree, "rev-parse", "HEAD").stdout.decode().strip()
 
     def record_solution(self, worktree: Path) -> str:
-        """Commits everything an agent left in its worktree, except Buzzard's own settings."""
+        """Commits everything an agent left in its worktree, except Buzzard's own settings and caches from running tests."""
         _git(worktree, "reset", "-q", self.base)  # also folds in commits the agent made itself
-        _git(worktree, "add", "-A", "--", ".", ":(exclude).buzzard")
+        _git(worktree, "add", "-A", "--", ".", ":(exclude).buzzard", *_CACHES)
         return self._commit(worktree, "buzzard trial solution")
 
     def solution_from_branch(self, name: str, ref: str) -> str:

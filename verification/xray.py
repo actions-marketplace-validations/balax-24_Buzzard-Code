@@ -660,7 +660,10 @@ def _interpreter(root: Path, worktree: Path) -> Tuple[str, Optional[str]]:
     python = python.strip('"')
     if (root / python).is_file():
         return str(root / python), arguments
-    return shutil.which(python) or sys.executable, arguments
+    found = shutil.which(python) or shutil.which("python3")
+    if found is None and getattr(sys, "frozen", False):  # the packaged app is not a Python interpreter
+        raise XrayError("this project needs Python: install it, or create a virtual environment in the project")
+    return found or sys.executable, arguments
 
 
 def _python_files(root: Path) -> Iterator[str]:
