@@ -123,3 +123,16 @@ def test_an_impossible_check_ends_with_the_reason(client):
     allow(client)
     done = client.notification("check/finished")
     assert done["status"] == "failed" and "not a branch or commit" in done["error"]
+
+
+def test_the_right_answer_is_written_down_as_a_test(client, repo):
+    (repo / "calc.py").write_text(FAIR, encoding="utf-8")
+    client.request("check/xray")
+    allow(client)
+    finding = client.notification("check/finished", 90)["result"]["findings"][0]
+    choice = {"function": finding["qualname"], "path": finding["path"], "call": finding["examples"][0]["call"]}
+    assert "before or after" in client.request("check/pin", {**choice, "answer": "both"})["error"]["message"]
+    assert "no such difference" in client.request("check/pin", {**choice, "call": "add(a=1)", "answer": "after"})["error"]["message"]
+    pin = client.request("check/pin", {**choice, "answer": "after"})["result"]
+    assert pin["passes"] and (repo / pin["path"]).is_file()
+    assert client.request("check/pin", {**choice, "answer": "before"})["result"]["passes"] is False

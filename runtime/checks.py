@@ -63,6 +63,7 @@ class Checks:
         self.stop = stop
         self.provider = provider
         self._patches: Dict[str, bytes] = {}  # the cleared solutions of the last trial
+        self._findings: List[Any] = []  # the last X-ray of this project's current files
 
     # -- information ---------------------------------------------------------------------
     def _git(self, *arguments: str) -> Optional[str]:
@@ -114,10 +115,12 @@ class Checks:
 
         def work(progress: Callable[[str], None]) -> Dict[str, Any]:
             change = ""
+            self._findings = []
             if demo:
                 result, directory, change = run_demo(progress)
             else:
                 result, directory = run_xray(self.workspace, revisions, only=only, progress=progress)
+                self._findings = result.findings
             return {"result": {**result.to_dict(), "change": change}, "report": str(save_report(result, directory, change))}
 
         return self._check("xray", work, None if demo else {
@@ -271,6 +274,25 @@ class Checks:
             self.notify("check/finished", finished)
 
         return run_id, run
+
+    def pin(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Writes the chosen answer of one difference from the last X-ray into the project as a test, and runs that test."""
+        from verification.xray import XrayError
+        from verification.xray_pin import write_pin
+
+        name, path, call, answer = (_text(params, key, 2000) for key in ("function", "path", "call", "answer"))
+        found = next(((finding, example) for finding in self._findings if (finding.qualname, finding.path) == (name, path)
+                      for example in finding.examples if example.call == call), None)
+        if found is None:
+            raise CheckInputError("The last X-ray has no such difference. X-ray the change again.")
+        try:
+            return write_pin(self._git_root(), *found, answer or "").to_dict()
+        except XrayError as error:
+            raise CheckInputError(str(error)) from None
+
+    def _git_root(self) -> Path:
+        """X-rays look at the whole repository, so their paths start there."""
+        return Path((self._git("rev-parse", "--show-toplevel") or str(self.workspace)).strip())
 
     def use_solution(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """Applies one cleared solution of the last trial to the project; nothing changes when it does not fit."""

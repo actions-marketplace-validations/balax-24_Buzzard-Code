@@ -118,7 +118,7 @@ export const App: React.FC = () => {
         <div className="body">
           <main>
             {screen === "chat" && <Chat shell={shell} modelMenu={modelMenu} setModelMenu={setModelMenu} />}
-            {screen === "xray" && <XrayView buzzard={buzzard} />}
+            {screen === "xray" && <XrayView shell={shell} />}
             {screen === "trial" && <TrialView buzzard={buzzard} />}
             {screen === "team" && <TeamView buzzard={buzzard} />}
             {screen === "gate" && <GateView buzzard={buzzard} />}

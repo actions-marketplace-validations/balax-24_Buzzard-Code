@@ -14,7 +14,9 @@ instead of happening. The guard prevents accidents in ordinary Python code. It i
 C extension can act without Python noticing.
 """
 
+import ast
 import base64
+import builtins
 import collections
 import contextlib
 import copy
@@ -570,6 +572,35 @@ def describe_call(describer, target, args, kwargs):
     return "%s(%s)" % (target["qualname"], ", ".join(parts)), plain
 
 
+def as_code(value, limit=400):
+    """The value as Python source, or None when plain source cannot give exactly this value back."""
+    try:
+        text = repr(value)
+        if len(text) > limit or "\n" in text:
+            return None
+        same = ast.literal_eval(text)
+        return text if type(same) is type(value) and same == value and repr(same) == text else None
+    except Exception:  # not a plain value
+        return None
+
+
+def call_as_code(target, args, kwargs):
+    """The call as Python source for a test, or None. Methods need an object, so they have none."""
+    if target["kind"] not in ("function", "staticmethod", "classmethod"):
+        return None
+    names = target["parameters"]
+    named = not target["positional_only"] and len(args) <= len(names)
+    parts = []
+    for name, value in list(zip(names if named else [None] * len(args), args)) + list(kwargs.items()):
+        if name and name in target["defaults"] and as_code(value) == as_code(target["defaults"][name]):
+            continue
+        text = as_code(value)
+        if text is None:
+            return None
+        parts.append("%s=%s" % (name, text) if name else text)
+    return "%s(%s)" % (target["qualname"], ", ".join(parts))
+
+
 def plan(spec, recording, output, guard):
     describer = Describer(spec["root"])
     seeds = collections.defaultdict(list)
@@ -594,6 +625,7 @@ def plan(spec, recording, output, guard):
             written += 1
             call, plain = describe_call(describer, target, args, kwargs)
             output.write(json.dumps({"target": index, "source": source, "call": call, "plain": plain,
+                                     "code": call_as_code(target, args, kwargs),
                                      "data": base64.b64encode(data).decode("ascii")}) + "\n")
 
         try:
@@ -676,6 +708,9 @@ class Prober:
             with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
                 value = self._finish(function(*args, **kwargs))
             outcome = {"kind": "returns", "key": self.describer.key(value), "shown": self.describer.shown(value)}
+            source = as_code(value)
+            if source is not None and self.describer.clean(source) == source:  # an answer with a path is different on every computer
+                outcome["code"] = "returns " + source
         except Blocked as error:
             return {"kind": "blocked", "key": str(error), "shown": str(error)}
         except MemoryError:
@@ -684,6 +719,8 @@ class Prober:
             message = self.describer.clean(str(error)).strip().split("\n")[0][:120]
             name = type(error).__name__
             outcome = {"kind": "raises", "key": name, "shown": name + (": " + message if message else "")}
+            if getattr(builtins, name, None) is type(error):
+                outcome["code"] = "raises " + name
         if self.guard.reason:  # the function swallowed the refusal, so its answer is not its real one
             return {"kind": "blocked", "key": self.guard.reason, "shown": self.guard.reason}
         after = self.describer.key([args, kwargs])

@@ -378,6 +378,8 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
 @click.argument("revisions", required=False)
 @click.option("--function", "only", default=None, help="Examine only this function (name, or Class.method).")
 @click.option("--inputs", type=click.IntRange(10, 5000), default=300, show_default=True, help="Inputs tried per function, at most.")
+@click.option("--keep", "keep", type=click.Choice(["before", "after"]), default=None,
+              help="Say which answers are right: writes a test for each difference into the project.")
 @click.option("--expect-same", is_flag=True, help="Exit with 1 when any answer differs, for example to guard a refactoring in CI.")
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
               help="Project folder (defaults to the current directory).")
@@ -388,7 +390,7 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
               help="Also write the result as a pull request comment (Markdown) to this file.")
 @click.option("--yes", is_flag=True, help="Do not ask before running the project's code.")
 @click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
-def xray_cmd(revisions, only, inputs, expect_same, workspace, record_timeout, demo, report_file, yes, as_json):
+def xray_cmd(revisions, only, inputs, keep, expect_same, workspace, record_timeout, demo, report_file, yes, as_json):
     """
     See what a change really does: call the old and the new Python code with the same inputs.
 
@@ -403,12 +405,13 @@ def xray_cmd(revisions, only, inputs, expect_same, workspace, record_timeout, de
     buzzard xray fix-a..fix-b
     """
     import json as json_module
-    from verification.xray import XrayError, run_xray
+    from verification.xray import XrayError, project_root, run_xray
     from verification.xray_demo import run_demo
+    from verification.xray_pin import pin_all
     from verification.xray_report import render_markdown, render_text, save_report
 
-    if demo and (revisions or only):
-        raise click.UsageError("--demo uses its own project; leave out REVISIONS and --function.")
+    if demo and (revisions or only or keep):
+        raise click.UsageError("--demo uses its own project; leave out REVISIONS, --function and --keep.")
 
     def progress(message: str) -> None:
         click.secho(f"  {message}", fg="bright_black", err=True)
@@ -424,6 +427,7 @@ def xray_cmd(revisions, only, inputs, expect_same, workspace, record_timeout, de
                            "accidents in Python code, but it is not a sandbox.", err=True)
                 click.confirm("Continue?", abort=True, err=True)
             result, directory = run_xray(workspace or Path.cwd(), revisions, inputs, only, float(record_timeout), progress)
+        pins = pin_all(project_root(workspace or Path.cwd()), result.different, keep) if keep else []
         page = save_report(result, directory, change)
         if report_file is not None:
             report_file.write_text(render_markdown(result), encoding="utf-8")
@@ -431,13 +435,18 @@ def xray_cmd(revisions, only, inputs, expect_same, workspace, record_timeout, de
         click.secho(f"The X-ray could not finish: {error}", fg="red", err=True)
         raise click.exceptions.Exit(2)
     if as_json:
-        click.echo(json_module.dumps({**result.to_dict(), "report": str(page)}, indent=2))
+        click.echo(json_module.dumps({**result.to_dict(), "report": str(page), "tests": [pin.to_dict() for pin in pins]}, indent=2))
     else:
         click.echo(err=True)
         if change:
             click.echo(f'The change says: "{change}"\n')
         click.echo(render_text(result, colour=True))
         click.echo(f"\nReport: {page}")
+        for pin in pins:
+            state = "passes" if pin.passes else "fails now, so the code still gives the other answer"
+            click.echo(f"{'Already there' if pin.already else 'Added'}: {pin.path}::{pin.test} ({state})")
+        if keep and result.different and not pins:
+            click.echo("No test was added: these inputs or answers are not plain values.")
     if result.status == "different" and expect_same:
         raise click.exceptions.Exit(1)
     if result.status == "not_checked" and result.skipped:

@@ -83,6 +83,7 @@ class Target:
     literals: List[Any]
     defaults: Dict[str, Any]  # plain defaults that both versions share; left out of the calls in a report
     changed: bool  # its own code changed; otherwise it only uses something that did
+    positional_only: bool = False
     because: str = ""  # for callers: the changed name it uses
 
 
@@ -92,6 +93,9 @@ class Example:
     before: str
     after: str
     source: str  # "tests", "varied" or "types"
+    code: Optional[str] = None  # the call as Python source, when plain values can express it
+    before_code: Optional[str] = None  # "returns 0" or "raises ValueError"
+    after_code: Optional[str] = None
 
 
 @dataclass
@@ -106,6 +110,7 @@ class Finding:
     different: int = 0
     different_in_tests: int = 0
     condition: str = ""
+    module: str = ""
     examples: List[Example] = field(default_factory=list)
 
 
@@ -324,7 +329,7 @@ def find_targets(before_root: Path, after_root: Path, changed_files: List[str], 
             path, name, _module_of(after_root, path)[0], new.kind or old.kind, node.lineno if new.kind else new.node.lineno,
             min([node.lineno, *decorators]) if new.kind else 0,
             names[1:] if old.kind == "classmethod" else names, _literals(old.node, new.node), _shared_defaults(old.node, new.node if new.kind else old.node),
-            (path, name) in changed, reached[(path, name)],
+            (path, name) in changed, bool(arguments.posonlyargs), reached[(path, name)],
         ))
     # A constant or class body has no answer of its own, so its literals go to the functions that use it
     loose = _literals(*(side[path][name].node for path, name in changed for side in (before, after)
@@ -573,7 +578,8 @@ def _pick_examples(cases: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, A
     first, rest = [], []
     for case, before, after in ranked:
         kind = (before["kind"], after["kind"])
-        (rest if kind in seen else first).append(Example(case["call"], text(before, after), text(after, before), case["source"]))
+        (rest if kind in seen else first).append(Example(case["call"], text(before, after), text(after, before), case["source"],
+                                                          case.get("code"), before.get("code"), after.get("code")))
         seen.add(kind)
     return (first + rest)[:MAX_EXAMPLES]
 
@@ -616,6 +622,7 @@ def judge(targets: List[Target], cases: List[Dict[str, Any]], before: Dict[int, 
             sum(cases[number]["source"] == "tests" for number in different),
             describe_condition([cases[number]["plain"] for number in different],
                                [cases[number]["plain"] for number in usable if number not in changed]),
+            target.module,
             _pick_examples([(cases[number], before[number], after[number]) for number in different]),
         ))
     findings.sort(key=lambda finding: (not finding.different, not finding.changed))
@@ -673,15 +680,19 @@ def _python_files(root: Path) -> Iterator[str]:
             yield path
 
 
+def project_root(folder: Path) -> Path:
+    top = _git(Path(folder), "rev-parse", "--show-toplevel", check=False)
+    if top.returncode != 0:
+        raise XrayError("the X-ray needs the project to be a git repository")
+    return Path(top.stdout.decode("utf-8", "replace").strip()).resolve()
+
+
 def run_xray(root: Path, revisions: Optional[str] = None, inputs: int = DEFAULT_INPUTS, only: Optional[str] = None,
              record_timeout: float = 180.0, progress: Callable[[str], None] = lambda message: None) -> Tuple[XrayResult, Path]:
     """Examines one change. Returns the result and the folder for its report."""
     started = time.monotonic()
     try:
-        top = _git(Path(root), "rev-parse", "--show-toplevel", check=False)
-        if top.returncode != 0:
-            raise XrayError("the X-ray needs the project to be a git repository")
-        root = Path(top.stdout.decode("utf-8", "replace").strip()).resolve()
+        root = project_root(root)
         before_commit, after_ref, before_label, after_label = parse_revisions(root, revisions)
         result = XrayResult(before_label, after_label)
         with _Lab(root, after_ref) as lab:

@@ -13,7 +13,7 @@ import re
 from collections import Counter
 from html import escape
 from pathlib import Path
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
 import click
 
@@ -60,6 +60,22 @@ def _standing(contestant: Contestant) -> str:
     return "cleared" if contestant.cleared else "; ".join(contestant.charges)
 
 
+def _pair_title(pair: Dict[str, Any]) -> str:
+    names = f"{pair['first']} and {pair['second']}"
+    if pair["status"] == "different":
+        return f"Same input, different answer: {names}"
+    if pair["status"] == "same":
+        return f"{names} gave the same answers to {pair['inputs']} inputs"
+    return f"The answers of {names} could not be compared: {pair['note'] or 'no function could be called safely'}"
+
+
+def _pair_examples(pair: Dict[str, Any], limit: int = 5) -> List[Tuple[str, str, str]]:
+    """(call, first answer, second answer): one per function before a second of any."""
+    examples = [finding["examples"] for finding in pair["findings"]]
+    ordered = [group[index] for index in range(3) for group in examples if index < len(group)]
+    return [(item["call"], item["before"], item["after"]) for item in ordered[:limit]]
+
+
 def render_text(result: TrialResult) -> str:
     lines = [verdict_title(result).upper(), result.reason, ""]
     width = max(len(contestant.name) for contestant in result.contestants)
@@ -85,6 +101,10 @@ def render_text(result: TrialResult) -> str:
             lines.append(f"      fails on {', '.join(item.contradicted_by)}: {_short(item.message) or 'no message'}")
         if len(result.contradictions) > MAX_LISTED:
             lines.append(f"  and {len(result.contradictions) - MAX_LISTED} more in the case file")
+    for pair in result.differences:
+        lines += ["", _pair_title(pair)]
+        for call, first, second in _pair_examples(pair):
+            lines += [f"  {call}", f"      {pair['first']}: {first}", f"      {pair['second']}: {second}"]
     return "\n".join(lines)
 
 
@@ -125,6 +145,11 @@ def render_markdown(result: TrialResult) -> str:
         if len(result.contradictions) > MAX_LISTED:
             body.append(f"- and {len(result.contradictions) - MAX_LISTED} more")
         body.append("")
+    for pair in result.differences:
+        body += [f"**{_pair_title(pair).split(':')[0]}:** {_code(pair['first'])} and {_code(pair['second'])}" if pair["status"] == "different" else _code(_pair_title(pair)), ""]
+        if pair["status"] == "different":
+            body += [f"| Call | {_code(pair['first'])} | {_code(pair['second'])} |", "|---|---|---|",
+                     *(f"| {_code(call)} | {_code(first)} | {_code(second)} |" for call, first, second in _pair_examples(pair)), ""]
     if not result.cross_examined:
         note = result.cross_examination_note or "fewer than two solutions changed anything"
         body += [f"Not cross-examined: {_code(note)}", ""]
@@ -201,6 +226,13 @@ def render_html(result: TrialResult) -> str:
                 f"<pre>{escape(item.message or 'no message')}</pre></article>")
         if len(result.contradictions) > MAX_LISTED:
             parts.append(f"<p>{len(result.contradictions) - MAX_LISTED} more are listed in case.json.</p>")
+    for pair in result.differences:
+        parts.append(f"<h2>{escape(_pair_title(pair))}</h2>")
+        if pair["status"] == "different":
+            rows = "".join(f'<tr><th class="m" scope="row" style="white-space:normal">{escape(call)}</th><td class="mid">{escape(first)}</td>'
+                           f'<td class="mid">{escape(second)}</td></tr>' for call, first, second in _pair_examples(pair))
+            parts.append(f'<div class="scroll"><table><thead><tr><th scope="col">Call</th><th scope="col">{escape(pair["first"])}</th>'
+                         f'<th scope="col">{escape(pair["second"])}</th></tr></thead><tbody>{rows}</tbody></table></div>')
     weakened: List[str] = [f"<li><code>{escape(item.name)}</code>: {escape(finding['path'])}: {escape(finding['detail'].replace('`', ''))}</li>"
                            for item in result.contestants for finding in item.weakened_tests]
     if weakened:

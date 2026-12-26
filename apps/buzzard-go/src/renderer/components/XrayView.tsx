@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { ProjectInfo, XrayFinding, XrayResult } from "../../shared/types";
-import { Buzzard } from "../useBuzzard";
+import { Pin, ProjectInfo, XrayExample, XrayFinding, XrayResult } from "../../shared/types";
+import { Shell } from "../commands";
 import { Result } from "./Result";
 import { Working } from "./Working";
 
@@ -13,7 +13,43 @@ export function obstacle(project: ProjectInfo): string | null {
   return null;
 }
 
-const Finding: React.FC<{ finding: XrayFinding }> = ({ finding }) => (
+/** "Which answer is right?" The choice becomes a test, and a wrong answer in the code becomes a task. */
+const Choice: React.FC<{ finding: XrayFinding; example: XrayExample; shell: Shell }> = ({ finding, example, shell: { buzzard, show } }) => {
+  const [pin, setPin] = useState<(Pin & { answer: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!example.code || !example.before_code || !example.after_code || example.before_code === example.after_code) return null;
+  const choose = async (answer: "before" | "after") => {
+    setBusy(true);
+    const made = await buzzard.request<Pin>("check/pin", { function: finding.qualname, path: finding.path, call: example.call, answer });
+    setBusy(false);
+    if (!made) return;
+    setPin({ ...made, answer: answer === "before" ? example.before : example.after });
+    await buzzard.load("changes", "project");
+  };
+  const fix = () => {
+    show("chat");
+    void buzzard.send(`Fix ${finding.qualname} in ${finding.path}: ${example.code} must give ${pin!.answer}. The test ${pin!.test} in ${pin!.path} proves it. Do not change that test.`);
+  };
+  if (pin) {
+    return (
+      <div className="choice-made">
+        <span className={`tag ${pin.passes ? "good" : "bad"}`}>{pin.passes ? "Test passes" : "Test fails"}</span>
+        <span>{pin.already ? "This test was already in" : "Added a test to"} <code>{pin.path}</code>. {pin.passes ? "Your code is right, and stays that way." : "Your code still gives the other answer."}</span>
+        {!pin.passes && <button className="primary" disabled={buzzard.state.working !== null} onClick={fix}>Have Buzzard fix it</button>}
+      </div>
+    );
+  }
+  return (
+    <div className="choice-made">
+      <span>Which answer is right?</span>
+      <button disabled={busy || buzzard.state.working !== null} onClick={() => void choose("before")}><code className="cut">{example.before}</code></button>
+      <button disabled={busy || buzzard.state.working !== null} onClick={() => void choose("after")}><code className="cut">{example.after}</code></button>
+      <small>Writes a test for it</small>
+    </div>
+  );
+};
+
+const Finding: React.FC<{ finding: XrayFinding; shell: Shell | null }> = ({ finding, shell }) => (
   <article className="finding">
     <header>
       <h3>{finding.qualname}</h3>
@@ -30,7 +66,10 @@ const Finding: React.FC<{ finding: XrayFinding }> = ({ finding }) => (
         <thead><tr><th scope="col">Call</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
         <tbody>
           {finding.examples.map((example, index) => (
-            <tr key={index}><th scope="row">{example.call}</th><td className="bad">{example.before}</td><td className="good">{example.after}</td></tr>
+            <React.Fragment key={index}>
+              <tr><th scope="row">{example.call}</th><td className="mid">{example.before}</td><td className="mid">{example.after}</td></tr>
+              {shell && <tr className="ask"><td colSpan={3}><Choice finding={finding} example={example} shell={shell} /></td></tr>}
+            </React.Fragment>
           ))}
         </tbody>
       </table>
@@ -38,7 +77,7 @@ const Finding: React.FC<{ finding: XrayFinding }> = ({ finding }) => (
   </article>
 );
 
-const Outcome: React.FC<{ result: XrayResult; report?: string }> = ({ result, report }) => {
+const Outcome: React.FC<{ result: XrayResult; report?: string; shell: Shell }> = ({ result, report, shell }) => {
   const different = result.findings.filter((finding) => finding.different > 0);
   const same = result.findings.filter((finding) => finding.different === 0);
   const title = result.status === "different" ? `${plural(different.length, "function")} behave${different.length === 1 ? "s" : ""} differently`
@@ -52,7 +91,7 @@ const Outcome: React.FC<{ result: XrayResult; report?: string }> = ({ result, re
           : `Called ${plural(result.findings.length, "affected function")} in both versions with the same ${plural(result.inputs, "input")}, in ${Math.round(result.seconds)} s.`}
         {result.status !== "not_checked" && result.note ? ` Note: ${result.note}.` : ""}
       </p>
-      {different.map((finding) => <Finding key={finding.path + finding.qualname} finding={finding} />)}
+      {different.map((finding) => <Finding key={finding.path + finding.qualname} finding={finding} shell={result.change ? null : shell} />)}
       {same.length > 0 && (
         <details open={different.length === 0}>
           <summary>Same answers: {plural(same.length, "function")}</summary>
@@ -71,7 +110,8 @@ const Outcome: React.FC<{ result: XrayResult; report?: string }> = ({ result, re
   );
 };
 
-export const XrayView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
+export const XrayView: React.FC<{ shell: Shell }> = ({ shell }) => {
+  const { buzzard } = shell;
   const { state, check, stop } = buzzard;
   const { project } = state;
   const [since, setSince] = useState("");
@@ -102,7 +142,7 @@ export const XrayView: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
       )}
       {!blocked && nothing && !running && !state.xray && <p className="soft">You have no uncommitted Python changes. Pick another comparison, or look at the example.</p>}
       {running && <Working steps={state.steps} stopping={state.stopping} onStop={stop} />}
-      {state.xray?.result && <Outcome result={state.xray.result} report={state.xray.report} />}
+      {state.xray?.result && <Outcome result={state.xray.result} report={state.xray.report} shell={shell} />}
       {!running && !state.xray && (
         <button className="link" disabled={state.working !== null} onClick={() => void check("xray", { demo: true })}>
           Show me an example first

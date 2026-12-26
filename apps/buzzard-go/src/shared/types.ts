@@ -63,7 +63,23 @@ export interface XrayFinding {
   different: number;
   different_in_tests: number;
   condition: string;
-  examples: { call: string; before: string; after: string; source: string }[];
+  examples: XrayExample[];
+}
+export interface XrayExample {
+  call: string;
+  before: string;
+  after: string;
+  source: string;
+  code: string | null;
+  before_code: string | null;
+  after_code: string | null;
+}
+/** A test written from a chosen answer. */
+export interface Pin {
+  path: string;
+  test: string;
+  passes: boolean;
+  already: boolean;
 }
 
 export interface XrayResult {
@@ -99,6 +115,7 @@ export interface TrialResult {
   cross_examination_note: string;
   seconds: number;
   contestants: Contestant[];
+  differences: { first: string; second: string; status: XrayResult["status"]; inputs?: number; note: string; findings: XrayFinding[] }[];
   answers: { witness: string; accused: string; test: string; outcome: "agrees" | "contradicts" | "not_comparable" }[];
   contradictions: { test: string; witness: string; contradicted_by: string[]; ruling: "upheld" | "disputed" | "overruled"; message: string }[];
 }
@@ -232,7 +249,7 @@ export type EngineEvent =
 
 /** Requests the window may send. The main process refuses anything else. */
 export const WINDOW_METHODS = [
-  "project/info", "agents/list", "check/xray", "check/trial", "check/useSolution",
+  "project/info", "agents/list", "check/xray", "check/trial", "check/useSolution", "check/pin",
   "check/gate", "check/team", "run/start", "run/cancel", "run/resume", "approval/respond", "edit/undo",
   "models/list", "models/select", "models/setup", "models/test", "models/failoverTest",
   "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",

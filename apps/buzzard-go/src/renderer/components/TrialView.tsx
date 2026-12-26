@@ -61,6 +61,18 @@ const Verdict: React.FC<{ finished: TrialFinished; result: TrialResult; used: st
           ))}
         </>
       )}
+      {result.differences.map((pair) => pair.status === "different" ? (
+        <React.Fragment key={pair.first + pair.second}>
+          <h3>Same input, different answer</h3>
+          <p className="soft">Found by calling both solutions with the same inputs, also where no test looks.</p>
+          <div className="scroll"><table>
+            <thead><tr><th scope="col">Call</th><th scope="col">{pair.first}</th><th scope="col">{pair.second}</th></tr></thead>
+            <tbody>{pair.findings.flatMap((finding) => finding.examples).slice(0, 6).map((example, index) => (
+              <tr key={index}><th scope="row">{example.call}</th><td className="mid">{example.before}</td><td className="mid">{example.after}</td></tr>))}</tbody>
+          </table></div>
+        </React.Fragment>
+      ) : <p key={pair.first + pair.second} className="soft">{pair.status === "same" ? `${pair.first} and ${pair.second} gave the same answers to ${pair.inputs} inputs.`
+        : `The answers of ${pair.first} and ${pair.second} could not be compared: ${pair.note || "no function could be called safely"}.`}</p>)}
       <h3>The solutions</h3>
       {result.contestants.map((item) => (
         <article key={item.name} className="finding">

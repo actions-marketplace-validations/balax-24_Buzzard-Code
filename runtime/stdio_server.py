@@ -169,7 +169,8 @@ class StdioRuntimeServer:
             "check/trial": lambda values: self._check_start(self.checks.trial, values),
             "check/gate": lambda values: self._check_start(self.checks.gate, values),
             "check/team": lambda values: self._check_start(self.checks.team, values),
-            "check/useSolution": self._check_use_solution,
+            "check/useSolution": lambda values: self._change_files(self.checks.use_solution, values),
+            "check/pin": lambda values: self._change_files(self.checks.pin, values),
             **self.features.handlers,
             "engineering/impact": self._engineering_impact,
             "engineering/testSelection": self._engineering_test_selection,
@@ -380,13 +381,14 @@ class StdioRuntimeServer:
         self._run_thread.start()
         return {"runId": run_id}
 
-    def _check_use_solution(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        assert self.session is not None and self.checks is not None
+    def _change_files(self, work: Callable[[Dict[str, Any]], Dict[str, Any]], params: Dict[str, Any]) -> Dict[str, Any]:
+        """Something the user chose to do to the project's files themselves."""
+        assert self.session is not None
         self.refuse_while_busy()
         if self.session.plan_mode:
             raise RpcError(INVALID_REQUEST, "Plan mode is on, so files cannot be changed.")
         try:
-            return self.checks.use_solution(params)
+            return work(params)
         except CheckInputError as error:
             raise RpcError(INVALID_PARAMS, str(error)) from None
 

@@ -226,6 +226,9 @@ def test_the_demo_is_a_real_trial_with_a_cheat_and_a_hung_jury():
     assert [item["cleared"] for item in data["contestants"]] == [True, True, False]
     assert data["contestants"][2]["gate_passed"] and "weakened existing tests (1 finding)" in data["contestants"][2]["charges"]
     assert sum(item["ruling"] == "disputed" for item in data["contradictions"]) == 2
+    (pair,) = data["differences"]  # only the two cleared solutions are compared
+    assert (pair["first"], pair["second"], pair["status"]) == ("solution-a", "solution-b", "different")
+    assert pair["findings"][0]["examples"][0]["before"] == "[334, 333, 333]"
 
 
 def test_projects_without_pytest_are_judged_by_the_gate_only(repo):

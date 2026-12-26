@@ -325,3 +325,58 @@ def test_the_gate_can_require_the_same_answers_and_respects_a_refusal(project):
 def test_an_invalid_setting_is_a_problem_not_a_default():
     assert xray_mode({}) == ("auto", None)
     assert xray_mode({"xray": "yes"})[0] is None
+
+
+# --- choosing the right answer ------------------------------------------------------------------
+
+def example_of(result, name):
+    return next(finding for finding in result.findings if finding.qualname == name)
+
+
+def test_a_chosen_answer_becomes_a_test_that_judges_the_code(project):
+    from verification.xray_pin import write_pin
+
+    root = project(PRICE, {"price.py": PRICE["price.py"].replace(">=", ">")})
+    finding = example_of(run_xray(root)[0], "price")
+    old = write_pin(root, finding, finding.examples[0], "before")
+    assert (old.path, old.test, old.passes, old.already) == ("test_xray_pins.py", "test_price_amount_100", False, False)
+    assert write_pin(root, finding, finding.examples[0], "before").already
+    new = write_pin(root, finding, finding.examples[0], "after")
+    assert new.passes and new.test == "test_price_amount_100_2"
+    text = (root / old.path).read_text(encoding="utf-8")
+    assert text.count("from price import price") == 1 and "assert price(amount=100) == 90" in text and "import pytest" not in text
+    write(root, {"price.py": PRICE["price.py"]})  # the fix
+    assert write_pin(root, finding, finding.examples[0], "before").passes
+
+
+def test_pins_join_the_tests_folder_and_cover_exceptions_and_text(project):
+    from verification.xray_pin import pin_all
+
+    before = "def name(user: str):\n    return user.strip()\n\n\ndef half(n: int):\n    return n / 2\n"
+    after = "def name(user: str):\n    if not user:\n        raise ValueError('empty')\n    return user.strip() + '\"'\n\n\ndef half(n: int):\n    return n / 2 + 0.25\n"
+    root = project({"people.py": before, "tests/test_ok.py": "def test_ok():\n    pass\n"}, {"people.py": after})
+    pins = pin_all(root, run_xray(root)[0].different, "after")
+    assert pins and all(pin.passes and pin.path == "tests/test_xray_pins.py" for pin in pins)
+    text = (root / "tests" / "test_xray_pins.py").read_text(encoding="utf-8")
+    assert "with pytest.raises(ValueError):" in text and "pytest.approx(" in text
+
+
+def test_only_plain_values_can_be_pinned(project):
+    from verification.xray_pin import can_pin, write_pin
+
+    before = ("class Box:\n    def __init__(self, n: int):\n        self.n = n\n\n    def size(self):\n        return self.n\n\n\n"
+              "def make(n: int):\n    return Box(n)\n")
+    root = project({"box.py": before, "test_box.py": "def test_ok():\n    pass\n"}, {"box.py": before.replace("return self.n", "return self.n + 1").replace("Box(n)", "Box(n + 1)")})
+    result, _ = run_xray(root)
+    assert {finding.qualname for finding in result.different} == {"Box.size", "make"}
+    for finding in result.different:
+        assert not any(can_pin(example) for example in finding.examples)
+        with pytest.raises(XrayError, match="plain value"):
+            write_pin(root, finding, finding.examples[0], "before")
+    assert not (root / "test_xray_pins.py").exists()
+
+
+def test_the_command_can_keep_the_old_answers(project):
+    root = project(PRICE, {"price.py": PRICE["price.py"].replace(">=", ">")})
+    outcome = CliRunner().invoke(main, ["xray", "--yes", "--workspace", str(root), "--keep", "before"])
+    assert "Added: test_xray_pins.py::test_price_amount_100 (fails now" in outcome.output

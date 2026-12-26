@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, History, ShieldCheck } from "lucide-react";
+import { ChevronRight, History, ScanLine, ShieldCheck } from "lucide-react";
 import { Shell } from "../commands";
 import { Buzzard, Message } from "../useBuzzard";
 import { Composer } from "./Composer";
@@ -32,7 +32,9 @@ const Rewind: React.FC<{ buzzard: Buzzard; taskId: string }> = ({ buzzard, taskI
   );
 };
 
-const Item: React.FC<{ message: Message; buzzard: Buzzard; working?: boolean }> = ({ message, buzzard, working }) => {
+const Item: React.FC<{ message: Message; shell: Shell; working?: boolean; last?: boolean }> = ({ message, shell, working, last }) => {
+  const { buzzard, show } = shell;
+  const python = buzzard.state.changes?.files.some((file) => file.path.endsWith(".py"));
   if (message.role === "user") return <article className="user">{message.text}</article>;
   if (message.role === "note") return <article className="note"><Markdown text={message.text} /></article>;
   const passed = message.evidence && !/✕/.test(message.evidence);
@@ -47,7 +49,12 @@ const Item: React.FC<{ message: Message; buzzard: Buzzard; working?: boolean }> 
           <Markdown text={message.evidence.replace(/^\*\*Evidence Report\*\*\s*/, "")} />
         </details>
       )}
-      {!working && message.taskId && message.tools.length > 0 && <Rewind buzzard={buzzard} taskId={message.taskId} />}
+      {!working && message.taskId && message.tools.length > 0 && (
+        <div className="after">
+          {last && python && <button className="ghost" disabled={buzzard.state.working !== null} onClick={() => { show("xray"); void buzzard.check("xray", {}); }}><ScanLine size={14} aria-hidden /> X-ray the changes</button>}
+          <Rewind buzzard={buzzard} taskId={message.taskId} />
+        </div>
+      )}
     </article>
   );
 };
@@ -86,8 +93,8 @@ export const Chat: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu: (o
   return (
     <section className="chat">
       <div className="list" ref={list} onScroll={({ currentTarget: box }) => { follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}>
-        {state.messages.map((message, index) => <Item key={index} message={message} buzzard={buzzard} />)}
-        {state.live && <Item message={state.live} buzzard={buzzard} working />}
+        {state.messages.map((message, index) => <Item key={index} message={message} shell={shell} last={index === state.messages.length - 1} />)}
+        {state.live && <Item message={state.live} shell={shell} working />}
       </div>
       {composer}
     </section>

@@ -67,7 +67,8 @@ input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:v
 .chevron{color:var(--soft);transition:rotate .12s}details[open]>summary>.chevron{rotate:90deg}
 .evidence{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 14px}.evidence summary{display:flex;align-items:center;gap:8px;padding:9px 0;cursor:pointer;list-style:none}.evidence summary .chevron{margin-left:auto}.evidence .markdown{padding-bottom:13px;font-size:13px}.evidence .markdown ul{list-style:none;padding:0}
 .rewind,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.rewind select{width:auto;min-height:32px;padding:3px 8px}.line>*,.item>*{margin-top:0!important}.line>input{flex:1;width:auto}.line.end{align-items:flex-end}.line.end .field{flex:1}
-.reply>.ghost{justify-self:start;margin-left:-9px}
+.after{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-left:-9px}.after>.rewind,.after>small{margin-left:9px}
+.choice-made{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font:13px var(--sans)}.choice-made button{min-height:30px;padding:3px 11px;max-width:280px}.ask td{border-top:0;padding-top:0}
 .start{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:18px}.start h1{font-size:28px}.start .composer{width:100%}
 .hint{color:var(--soft)}
 .ideas{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(780px,100%)}.ideas button{display:block;text-align:left;padding:12px 15px;background:none;min-width:0}.ideas button:hover:not(:disabled){background:var(--card)}.ideas strong{font-weight:500}.ideas small{display:block;font-weight:400}

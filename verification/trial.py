@@ -39,6 +39,7 @@ import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from itertools import combinations
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
@@ -58,6 +59,7 @@ from verification.trial_runners import (
 )
 
 MAX_CONTESTANTS = 8
+MAX_COMPARED_PAIRS = 3
 ORIGINAL_TESTS = "original tests"
 _NO_TESTS = "no test runner was found"
 DEFAULT_TASK = "Implement the change"
@@ -134,6 +136,7 @@ class TrialResult:
     has_tests: bool = True  # False: no test command was found, so nothing could be proven
     cross_examination_note: str = ""
     seconds: float = 0.0
+    differences: List[Dict[str, Any]] = field(default_factory=list)  # X-rays between cleared solutions
     patches: Dict[str, bytes] = field(default_factory=dict, repr=False)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -545,8 +548,32 @@ def hold_trial(
                     result.answers += answers
     except BestOfError as error:
         raise TrialError(str(error)) from error
+    decide(result)
+    _compare_behaviour(court, result, progress)
     result.seconds = round(time.monotonic() - started, 1)
-    return decide(result)
+    return result
+
+
+def _compare_behaviour(court: Court, result: TrialResult, progress: Callable[[str], None]) -> None:
+    """
+    X-rays the cleared solutions against each other: inputs that get different answers, also where no test
+    looks. This is information for the person who decides; it does not change the verdict.
+    """
+    from verification.xray import GATE_INPUTS, GATE_RECORD_SECONDS, XrayError, run_xray, xray_mode
+
+    cleared = [item for item in result.contestants if item.cleared and any(path.endswith(".py") for path in item.changed_files)]
+    if xray_mode(load_project_settings(court.bench / "base"))[0] == "off":
+        return
+    for first, second in list(combinations(cleared, 2))[:MAX_COMPARED_PAIRS]:
+        progress(f"comparing the answers of {first.name} and {second.name}")
+        try:
+            examined, _ = run_xray(court.root, f"{first.commit}..{second.commit}", GATE_INPUTS, record_timeout=GATE_RECORD_SECONDS)
+        except XrayError as error:
+            result.differences.append({"first": first.name, "second": second.name, "status": "not_checked", "note": str(error)[:300], "findings": []})
+            continue
+        found = examined.to_dict()
+        result.differences.append({"first": first.name, "second": second.name, "status": found["status"], "inputs": found["inputs"],
+                                   "note": found["note"], "findings": [item for item in found["findings"] if item["different"]][:10]})
 
 
 def apply_patch(root: Path, patch: bytes) -> None:

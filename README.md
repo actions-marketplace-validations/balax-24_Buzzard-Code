@@ -98,6 +98,8 @@ Two more real runs: [a hung jury](https://balax-24.github.io/Buzzard-Code/cases/
 3. The original tests, and every solution's own tests, run against every other solution. This makes no model calls.
 4. A fixed rule decides: a **winner**, a **hung jury** when verified solutions contradict each other, or **no winner**. No model judges.
 
+Cleared solutions with Python changes are also [X-rayed](#x-ray-a-change) against each other, so you see the exact inputs they answer differently, even where no test looks. This informs you; it does not change the verdict.
+
 Every trial saves a self-contained HTML case file you can attach to a pull request.
 
 **Limits:** agreement is evidence, not proof. Cross-examination works with pytest, Jest, Vitest, Node's built-in test runner and `go test`; in other projects the gate decides alone. JavaScript projects need their packages installed first, and npm workspaces and test commands with several steps (`tsc && jest`) are not supported yet. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Claude Code, Codex and Buzzard have been run for real, on Windows; the built-in Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
@@ -130,6 +132,7 @@ One `>=` became `>`, so an order of exactly $50 now pays for shipping. The secon
 buzzard xray                   # your uncommitted changes
 buzzard xray main              # everything since you left main
 buzzard xray fix-a..fix-b      # two versions against each other
+buzzard xray --keep before     # the old answers are right: write a test for each difference
 buzzard xray --expect-same     # exit 1 when any answer differs, for refactorings in CI
 ```
 
