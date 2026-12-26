@@ -55,7 +55,7 @@ export class RuntimeClient {
   public start(): Promise<InitializeResult> {
     return new Promise((resolve, reject) => {
       const { python, cwd } = this.resolvePythonPath();
-      const args = ['-m', 'security_agent.cli.main', 'serve', '--stdio'];
+      const args = ['-m', 'cli.main', 'serve', '--stdio'];
 
       try {
         this.proc = spawn(python, args, {
