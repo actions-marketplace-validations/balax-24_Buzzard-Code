@@ -14,6 +14,7 @@ import logging
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -56,12 +57,14 @@ class Checks:
 
     def __init__(self, workspace: Path, notify: Callable[[str, Dict[str, Any]], None],
                  ask: Callable[[ApprovalRequest], str], stop: threading.Event,
-                 provider: Callable[[], Any] = lambda: None):
+                 provider: Callable[[], Any] = lambda: None,
+                 finished: Callable[[str, float, str, int], None] = lambda kind, started, status, found: None):
         self.workspace = workspace
         self.notify = notify
         self.ask = ask
         self.stop = stop
         self.provider = provider
+        self.finished = finished  # (kind, start time, status, differences found), for the statistics
         self._patches: Dict[str, bytes] = {}  # the cleared solutions of the last trial
         self._findings: List[Any] = []  # the last X-ray of this project's current files
 
@@ -258,6 +261,7 @@ class Checks:
             from verification.trial import TrialError
             from verification.xray import XrayError
 
+            started = time.monotonic()
             finished: Dict[str, Any] = {"runId": run_id, "kind": kind, "status": "completed"}
             try:
                 if approval is not None and self.ask(ApprovalRequest(
@@ -271,6 +275,9 @@ class Checks:
             except Exception as error:  # the client must always hear that the check ended
                 logger.exception("%s failed", kind)
                 finished.update(status="failed", error=f"{type(error).__name__}: {error}")
+            if approval is not None:  # the built-in examples are not the user's work
+                findings = (finished.get("result") or {}).get("findings") or []
+                self.finished(kind, started, finished["status"], sum(bool(item.get("different")) for item in findings))
             self.notify("check/finished", finished)
 
         return run_id, run

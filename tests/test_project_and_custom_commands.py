@@ -104,7 +104,7 @@ def test_run_session_expands_custom_commands_for_every_front_end(tmp_path, monke
     _write_command(tmp_path / "home" / "commands", "explain", "Explain $ARGUMENTS without changing files")
     seen = []
     session = RunSession(None, None, None, {}, ask_approval=lambda request: "deny")
-    monkeypatch.setattr(session, "_run", lambda goal, *args: seen.append(goal) or SimpleOutcome())
+    monkeypatch.setattr(session, "_run", lambda goal, *args, **kwargs: seen.append(goal) or SimpleOutcome())
     set_active_workspace(str(tmp_path))
     try:
         session.run("/explain calc.py", target="localhost", scope=["localhost"])

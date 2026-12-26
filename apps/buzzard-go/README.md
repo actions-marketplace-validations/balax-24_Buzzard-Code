@@ -4,14 +4,15 @@ The Windows desktop app for Buzzard Code. It holds the engine, so people do not 
 
 | Place | What it does |
 |---|---|
-| **Chat** | Buzzard's agent: approvals, plan-only and free-editing modes, best of N attempts, `/` commands, `@` files, Evidence Report, rewinding files, saved tasks, sessions from other agents |
+| **Chat** | Buzzard's agent: approvals, plan-only and free-editing modes, best of N attempts, `/` commands, `@` files, Evidence Report, rewinding files, sessions from other agents. Chats are saved, searched (Ctrl+K), named and pinned; messages can be edited, retried and queued; pictures and files can be pasted or dropped |
+| **Stats** | Tasks, gate results, changed answers found, tokens, cost, streak and activity, over time, by model and project |
 | **X-ray** | Shows every input that gets a different answer from changed Python code |
 | **Trial** | Gives one task to several agents, or takes existing branches, and lets their tests judge; puts the chosen solution into the project |
 | **Team** | Runs subtasks in parallel copies, planned by Buzzard or written by the user |
 | **Gate** | Checks commits as the GitHub Action does |
 | **Changes** | Uncommitted changes and recent commits, beside any screen |
 | **Console** | Any other Buzzard command, such as `skills list`, `bench` or `hack list`. It is not a shell |
-| **Settings** | Models and keys, usage, memory, safety, MCP and hooks, commands, tools, diagnostics, appearance |
+| **Settings** | Appearance, notifications, models and keys, instructions (yours, the project's, reply style and language), saved prompts, memory, usage and limits, permission rules, MCP servers and hooks, tools, diagnostics |
 
 Every slash command of the terminal app exists here; `tests/commands.test.mjs` compares the two lists.
 

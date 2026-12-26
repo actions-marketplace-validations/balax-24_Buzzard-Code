@@ -61,6 +61,11 @@ class Features:
             "git/changes": self.git_changes, "git/log": self.git_log, "files/find": self.files_find,
             "memory/add": self.memory_add, "commands/list": self.commands_list, "tools/list": self.tools_list,
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
+            "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
+            "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
+            "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
+            "limits/set": self.limits_set, "permissions/get": self.permissions_get, "permissions/save": self.permissions_save,
+            "mcp/list": self.mcp_list, "mcp/save": self.mcp_save, "commands/save": self.commands_save,
             "checkpoint/listTask": self.checkpoint_list, "checkpoint/restoreTask": self.checkpoint_restore,
         }
 
@@ -306,11 +311,256 @@ class Features:
         except ProjectMemoryError as error:
             raise FeatureError(str(error)) from None
 
+    @staticmethod
+    def _command_text(item: Dict[str, Any]) -> str:
+        try:
+            return Path(str(item.get("file_path") or "")).read_text(encoding="utf-8", errors="replace")[:20_000]
+        except OSError:
+            return ""
+
     def commands_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
         from core.project import load_custom_commands
 
-        return {"commands": [{"name": name, "description": str(item.get("description") or ""), "source": str(item.get("source") or "project")}
+        return {"commands": [{"name": name, "description": str(item.get("description") or ""), "source": str(item.get("source") or "project"),
+                              "text": self._command_text(item)}
                              for name, item in sorted(load_custom_commands(self.workspace).items())]}
+
+    # -- saved chats ---------------------------------------------------------------------
+    @property
+    def chats(self) -> Any:
+        from runtime.chats import ChatStore
+
+        return ChatStore(self.workspace)
+
+    def _chat(self, work: Callable[[Any], Any]) -> Any:
+        from runtime.chats import ChatError
+
+        try:
+            return work(self.chats)
+        except ChatError as error:
+            raise FeatureError(str(error)) from None
+
+    def chats_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        query = _string(params, "query", required=False, limit=200)
+        return {"chats": self._chat(lambda store: store.list(query))}
+
+    def chats_open(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """The chat's messages; the model's view of the conversation follows it."""
+        from runtime.chats import conversation_of
+
+        self.server.refuse_while_busy()
+        chat = self._chat(lambda store: store.open(params.get("id")))
+        self.session.conversation = conversation_of(chat["messages"])
+        return {"id": chat["id"], "title": chat["title"], "messages": chat["messages"]}
+
+    def chats_save(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Saves what the window shows. With `adopt`, the model continues from exactly these messages (edit and retry)."""
+        from runtime.chats import conversation_of
+
+        adopt = params.get("adopt") is True
+        if adopt:
+            self.server.refuse_while_busy()
+        chat = self._chat(lambda store: store.save(params.get("id"), params.get("messages")))
+        if adopt:
+            self.session.conversation = conversation_of(chat["messages"])
+        return {"id": chat["id"], "title": chat["title"]}
+
+    def chats_change(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        title, pinned = params.get("title"), params.get("pinned")
+        if (title is not None and not isinstance(title, str)) or (pinned is not None and not isinstance(pinned, bool)):
+            raise FeatureError("title must be text and pinned true or false.")
+        chat = self._chat(lambda store: store.change(params.get("id"), title, pinned))
+        return {"id": chat["id"], "title": chat["title"], "pinned": bool(chat["pinned"])}
+
+    def chats_delete(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        self._chat(lambda store: store.delete(params.get("id")))
+        return {"ok": True}
+
+    def stats(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from runtime.stats import MAX_DAYS, summary
+
+        days = params.get("days", 30)
+        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+            raise FeatureError(f"days must be a whole number from 1 to {MAX_DAYS}.")
+        return {**summary(days, self.workspace.name if params.get("thisProject") is True else None), "project": self.workspace.name}
+
+    # -- instructions and limits ---------------------------------------------------------
+    def instructions_get(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from agent.project_context import INSTRUCTION_FILES
+        from core.personal import MAX_CHARACTERS, instructions_path, load_instructions, personal_settings
+
+        file = next((name for name in INSTRUCTION_FILES if (self.workspace / name).is_file() and not (self.workspace / name).is_symlink()), "")
+        text = (self.workspace / file).read_text(encoding="utf-8", errors="replace") if file else ""
+        return {"own": load_instructions(), "ownPath": str(instructions_path()), "project": text, "projectFile": file or INSTRUCTION_FILES[0],
+                "projectExists": bool(file), "limit": MAX_CHARACTERS, **personal_settings(self.session.config)}
+
+    def instructions_save(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from core.personal import PersonalError, save_instructions
+
+        text = params.get("text")
+        if not isinstance(text, str) or len(text) > 200_000:
+            raise FeatureError("The instructions must be text.")
+        if params.get("scope") == "project":
+            self.server.refuse_while_busy()
+            name = self.instructions_get({})["projectFile"]
+            (self.workspace / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.workspace / name).write_text(text.rstrip() + "\n", encoding="utf-8")
+        elif params.get("scope") == "own":
+            try:
+                save_instructions(text)
+            except PersonalError as error:
+                raise FeatureError(str(error)) from None
+        else:
+            raise FeatureError("scope must be own or project.")
+        return self.instructions_get({})
+
+    def _save_setting(self, name: str, value: Any) -> None:
+        """Into the user's own configuration, and into this session."""
+        from core.config import load_global_config, save_global_config
+
+        self.session.config = {**self.session.config, name: value}
+        saved = load_global_config()
+        saved[name] = value
+        save_global_config(saved)
+
+    def personal_set(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from core.personal import STYLES, personal_settings
+
+        style, language = params.get("style", "default"), _string(params, "language", required=False, limit=40)
+        if style not in STYLES:
+            raise FeatureError(f"style must be one of {', '.join(STYLES)}.")
+        self._save_setting("personal", {"style": style, "language": language})
+        return personal_settings(self.session.config)
+
+    # Work is counted in tokens. The protocol's secret filter blanks fields with that word, so it is called "work" here.
+    _LIMITS = {"usd": "max_usd", "minutes": "max_minutes", "work": "max_tokens", "turns": "max_turns"}
+
+    def limits_get(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        saved = self.session.config.get("task_budget")
+        saved = saved if isinstance(saved, dict) else {}
+        return {name: saved.get(key) for name, key in self._LIMITS.items()}
+
+    def limits_set(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from agent.task_budget import TaskBudgetError, task_budget_from
+
+        budget = {key: params[name] for name, key in self._LIMITS.items() if params.get(name) is not None}
+        try:
+            task_budget_from({"task_budget": budget})
+        except TaskBudgetError as error:
+            raise FeatureError(str(error)) from None
+        self._save_setting("task_budget", budget)
+        return self.limits_get({})
+
+    # -- permission rules and MCP servers ------------------------------------------------
+    def permissions_get(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        from security.permission_rules import PermissionConfigError, _read_config, user_permissions_path
+
+        try:
+            config = _read_config(user_permissions_path(), repository_root=None)
+        except PermissionConfigError as error:
+            return {"mode": "default", "rules": [], "problem": str(error)}
+        return {"mode": config.mode, "rules": [dict(rule) for rule in config.rules], "problem": ""}
+
+    def permissions_save(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Checked by the same reader that enforces the rules, before it replaces the user's file."""
+        import json
+
+        from security.permission_rules import PermissionConfigError, _read_config, user_permissions_path
+
+        rules = params.get("rules")
+        if not isinstance(rules, list):
+            raise FeatureError("rules must be a list.")
+        plain = [{key: value for key, value in rule.items() if value not in ("", None)} if isinstance(rule, dict) else rule for rule in rules]
+        path = user_permissions_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        draft = path.with_name("permissions.new.json")
+        try:
+            draft.write_text(json.dumps({"version": 1, "mode": params.get("mode", "default"), "rules": plain}, indent=2), encoding="utf-8")
+            _read_config(draft, repository_root=None)
+            draft.replace(path)
+        except PermissionConfigError as error:
+            raise FeatureError(str(error).replace(str(draft), "The rules file")) from None
+        finally:
+            draft.unlink(missing_ok=True)
+        return self.permissions_get({})
+
+    def _mcp_file(self) -> Dict[str, Any]:
+        import json
+
+        from tools.mcp_client import mcp_config_path
+
+        try:
+            data = json.loads(mcp_config_path().read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError) as error:
+            raise FeatureError(f"The MCP settings file cannot be read: {error}") from None
+        if not isinstance(data, dict) or not isinstance(data.setdefault("mcpServers", {}), dict):
+            raise FeatureError("The MCP settings file does not have the expected form.")
+        return data
+
+    def mcp_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """The configured servers. Environment values and headers may be secret, so only their names are given."""
+        from tools.mcp_client import _safe_name_part, get_mcp_manager
+
+        manager, servers = get_mcp_manager(), []
+        for name, spec in self._mcp_file()["mcpServers"].items():
+            spec, known = spec if isinstance(spec, dict) else {}, _safe_name_part(str(name))
+            servers.append({"name": name, "address": str(spec.get("url") or " ".join([str(spec.get("command") or ""), *map(str, spec.get("args") or [])])),
+                            "variables": sorted(map(str, {**(spec.get("env") or {}), **(spec.get("headers") or {})})),
+                            "connected": known in manager.connections, "problem": manager.errors.get(known, ""),
+                            "tools": [str(tool["name"]) for tool in manager.allowed_tools(known)] if known in manager.connections else []})
+        return {"servers": servers}
+
+    def mcp_save(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Adds or replaces one server, or removes it. It connects when the project is opened next."""
+        import json
+        import re
+        import shlex
+
+        from tools.mcp_client import McpError, mcp_config_path, validate_server_url
+
+        name, address = _string(params, "name", limit=40), _string(params, "address", required=False, limit=2000)
+        if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", name):
+            raise FeatureError("The name can have letters, digits, dots, dashes and underscores.")
+        variables = params.get("variables") or {}
+        if not isinstance(variables, dict) or not all(isinstance(key, str) and key and isinstance(value, str) for key, value in variables.items()):
+            raise FeatureError("variables must be names with text values.")
+        data = self._mcp_file()
+        if params.get("remove") is True:
+            data["mcpServers"].pop(name, None)
+        elif address.startswith(("http://", "https://")):
+            try:
+                url = validate_server_url(address)
+            except McpError as error:
+                raise FeatureError(str(error)) from None
+            data["mcpServers"][name] = {"url": url, **({"headers": variables} if variables else {})}
+        elif address:
+            try:
+                words = [word.strip("\"") for word in shlex.split(address, posix=False)]
+            except ValueError as error:
+                raise FeatureError(f"The command cannot be read: {error}") from None
+            data["mcpServers"][name] = {"command": words[0], "args": words[1:], **({"env": variables} if variables else {})}
+        else:
+            raise FeatureError("Enter the command that starts the server, or its address.")
+        mcp_config_path().parent.mkdir(parents=True, exist_ok=True)
+        mcp_config_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return self.mcp_list({})
+
+    def commands_save(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """A saved prompt of the user, for all projects. Empty text removes it."""
+        from core.project import _COMMAND_NAME, _user_commands_directory
+
+        name, text = _string(params, "name", limit=60).lower().lstrip("/"), params.get("text")
+        if not _COMMAND_NAME.match(name) or not isinstance(text, str) or len(text) > 20_000:
+            raise FeatureError("The name can have letters, digits, dashes and underscores.")
+        path = _user_commands_directory() / f"{name}.md"
+        if text.strip():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text.strip() + "\n", encoding="utf-8")
+        else:
+            path.unlink(missing_ok=True)
+        return self.commands_list({})
 
     # -- checkpoints ---------------------------------------------------------------------
     def checkpoint_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
@@ -423,11 +673,19 @@ class Features:
         return {"killSwitch": KillSwitch.get_instance().is_triggered()}
 
 
-def answer_in_chat(session: Any, text: str, on_delta: Optional[Callable[[str], None]], stop: Any) -> str:
-    """A plain question: one streamed answer without tools, as in the terminal app. Raises what the provider raises."""
+def answer_in_chat(session: Any, text: str, on_delta: Optional[Callable[[str], None]], stop: Any,
+                   images: Optional[List[str]] = None, used: Optional[Callable[[int, int], None]] = None) -> str:
+    """
+    A plain question: one streamed answer without tools, as in the terminal app. Raises what the provider
+    raises. `used` receives an estimate of the work sent and received.
+    """
+    from core.personal import personal_prompt
+    from core.usage import estimate_tokens
+
     messages = [{"role": "system", "content": "You are Buzzard Code, a senior software engineering and security agent working in the "
-                                              "user's desktop app. Answer concisely and technically."},
-                *session.conversation[-20:], {"role": "user", "content": text}]
+                                              "user's desktop app. Answer concisely and technically."
+                                              + personal_prompt(session.config)},
+                *session.conversation[-20:], {"role": "user", "content": text, **({"images": images} if images else {})}]
     parts: List[str] = []
     for chunk in session.provider.stream_chat(messages):
         if stop.is_set():
@@ -437,5 +695,7 @@ def answer_in_chat(session: Any, text: str, on_delta: Optional[Callable[[str], N
             parts.append(delta)
             if on_delta is not None:
                 on_delta(delta)
+    if used is not None:
+        used(estimate_tokens(messages), max(1, len("".join(parts)) // 4))
     session.remember_turn(text, "".join(parts))
     return "".join(parts)

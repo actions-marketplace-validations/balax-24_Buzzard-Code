@@ -90,6 +90,9 @@ export const COMMANDS: Command[] = [
     if (done) buzzard.note(done.message);
   } },
   { name: "usage", help: "Tokens, cost and context", run: settings("usage") },
+  { name: "stats", help: "What Buzzard did over time", run: ({ show }) => show("stats") },
+  { name: "instructions", help: "How Buzzard should work and answer", run: settings("instructions") },
+  { name: "settings", help: "Appearance, notifications and more", run: settings("general") },
   { name: "context", help: "How full the model's context is", run: settings("usage") },
   { name: "compact", help: "Forget all but the latest messages", run: async ({ buzzard }) => {
     const done = await buzzard.request<{ removed: number }>("session/compact");
@@ -98,7 +101,7 @@ export const COMMANDS: Command[] = [
   } },
   { name: "memory", hint: "add <text>", help: "What Buzzard remembers about this project", run: memory },
   { name: "files", help: "Mention a file: type @ and its name", run: ({ buzzard }) => buzzard.note("Type @ and part of a name to mention a file, such as @pricing.py. Its content goes along with your message.") },
-  { name: "commands", help: "Your own commands", run: settings("commands") },
+  { name: "commands", help: "Your own commands", run: settings("prompts") },
   { name: "tasks", hint: "resume <id>", help: "Saved tasks of this project", run: async ({ buzzard }, [action, id]) => {
     const task = buzzard.state.history.find((item) => item.taskId === id);
     if (action === "resume" && task) return void buzzard.resume(task);

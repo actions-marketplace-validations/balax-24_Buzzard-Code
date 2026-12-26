@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, IpcRendererEvent, webFrame } from "electron";
 import type { BuzzardApi, EngineEvent } from "../shared/types";
 
 const api: BuzzardApi = {
@@ -17,6 +17,9 @@ const api: BuzzardApi = {
   openSettingsFile: (id) => ipcRenderer.invoke("settings:open", id),
   openInEditor: (file) => ipcRenderer.invoke("file:open", file),
   openHelp: (url) => ipcRenderer.invoke("help:open", url),
+  setZoom: (factor) => webFrame.setZoomFactor(Math.min(Math.max(factor, 0.75), 1.5)),
+  attach: (name, data) => ipcRenderer.invoke("attach:add", name, data),
+  chooseAttachments: () => ipcRenderer.invoke("attach:choose"),
   exportChat: (text) => ipcRenderer.invoke("chat:export", text),
   runCommand: (line) => ipcRenderer.invoke("console:run", line),
   stopCommand: () => ipcRenderer.invoke("console:stop"),

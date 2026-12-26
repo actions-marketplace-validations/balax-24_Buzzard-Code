@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronDown, Square } from "lucide-react";
-import { Mode } from "../../shared/types";
+import { ArrowUp, ChevronDown, Paperclip, Square, X } from "lucide-react";
+import { Attachment, Mode, Reply } from "../../shared/types";
 import { COMMANDS, runCommand, Shell } from "../commands";
+import { usePrefs } from "../prefs";
 
 const MODES: Record<Mode, [name: string, help: string]> = {
   ask: ["Ask first", "Asks before every edit and command"], edits: ["Edit freely", "Edits files without asking; still asks before commands"], plan: ["Plan only", "Reads and plans; changes nothing"],
@@ -40,6 +41,9 @@ export const Composer: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu
   const [chosen, setChosen] = useState(0);
   const [sent, setSent] = useState<string[]>([]);
   const [back, setBack] = useState(0);
+  const [pictures, setPictures] = useState<Attachment[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const { sendWith } = usePrefs();
   const field = useRef<HTMLTextAreaElement>(null);
   const busy = state.working !== null;
   const mode = state.status?.mode ?? "ask";
@@ -77,11 +81,25 @@ export const Composer: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu
     if (line.startsWith("/") && !line.slice(1).split(/\s/)[0].includes("/")) {
       if (busy && !/^\/(kill|console|settings|usage|status|diff|git|log)\b/.test(line)) return buzzard.problem("Buzzard is working. Stop it first, or wait.");
       if (!runCommand(shell, line)) return buzzard.problem(`There is no command ${line.split(/\s/)[0]}. Type / to see them all.`);
-    } else if (busy) return;
-    else void buzzard.send(line);
+    } else if (state.working === "chat") buzzard.setQueue([...state.queue, { text: line, pictures }]);
+    else if (busy) return buzzard.problem("A check is running. Stop it first, or wait.");
+    else void buzzard.send(line, pictures.map((item) => item.path));
+    setPictures([]);
     setSent((lines) => [...lines, line]);
     setBack(0);
     setText("");
+  };
+  /** Pictures go along with the message; other files are mentioned in it. */
+  const add = (answer: Reply<Attachment | Attachment[]>) => {
+    if (!answer.ok) return buzzard.problem(answer.error);
+    const files = Array.isArray(answer.value) ? answer.value : [answer.value];
+    setPictures((list) => [...list, ...files.filter((file) => file.picture)].slice(0, 10));
+    const mentions = files.filter((file) => !file.picture).map((file) => `@${file.path} `).join("");
+    if (mentions) setText((value) => (value && !value.endsWith(" ") ? `${value} ` : value) + mentions);
+    field.current?.focus();
+  };
+  const receive = async (files: FileList) => {
+    for (const file of [...files].slice(0, 10)) add(await window.buzzard.attach(file.name || "picture.png", await file.arrayBuffer()));
   };
   const take = (option: Option) => {
     setText(option.value);
@@ -101,13 +119,15 @@ export const Composer: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu
       if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) { event.preventDefault(); return take(options[chosen]); }
       if (event.key === "Escape") { event.preventDefault(); return setOptions([]); }
     }
-    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); return send(); }
+    if (event.key === "Enter" && (sendWith === "ctrl" ? event.ctrlKey || event.metaKey : !event.shiftKey)) { event.preventDefault(); return send(); }
     if (event.key === "Escape" && state.working === "chat") return buzzard.stop();
     if (move && (!text || back > 0)) { event.preventDefault(); recall(-move); }
   };
 
   return (
-    <div className="composer">
+    <div className="composer" data-dragging={dragging} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }}
+         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+         onDrop={(event) => { event.preventDefault(); setDragging(false); void receive(event.dataTransfer.files); }}>
       {options.length > 0 && (
         <div className="menu options" role="listbox" id="suggestions" aria-label="Suggestions">
           {options.map((option, index) => (
@@ -119,10 +139,24 @@ export const Composer: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu
         </div>
       )}
       {modelMenu && <ModelMenu shell={shell} onClose={() => setModelMenu(false)} />}
+      {state.queue.length > 0 && (
+        <ol className="queue" aria-label="Waiting messages">
+          {state.queue.map((item, index) => <li key={index}><span className="cut">{item.text}</span><small>{state.working ? "Next" : "Waiting"}</small>
+            {!state.working && index === 0 && <button className="ghost" onClick={() => { buzzard.setQueue(state.queue.slice(1)); void buzzard.send(item.text, item.pictures.map((picture) => picture.path)); }}>Send now</button>}
+            <button className="icon" aria-label="Do not send this" onClick={() => buzzard.setQueue(state.queue.filter((_, place) => place !== index))}><X size={13} /></button></li>)}
+        </ol>
+      )}
+      {pictures.length > 0 && (
+        <div className="pictures">{pictures.map((item) => (
+          <figure key={item.path}>{item.preview ? <img src={item.preview} alt={item.path} /> : <figcaption className="cut">{item.path}</figcaption>}
+            <button className="icon" aria-label={`Remove ${item.path}`} onClick={() => setPictures(pictures.filter((other) => other !== item))}><X size={13} /></button></figure>))}</div>
+      )}
       <label htmlFor="message" className="hidden">Message</label>
       <textarea id="message" ref={field} rows={1} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKey} aria-controls="suggestions"
-                placeholder={busy ? "Working. Escape stops it." : "Describe a task, or type / for commands and @ for files"} />
+                onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); void receive(event.clipboardData.files); } }}
+                placeholder={state.working === "chat" ? "Type the next message. It is sent when Buzzard is done. Escape stops." : "Describe a task, or type / for commands and @ for files"} />
       <div className="tools">
+        <button type="button" className="icon" aria-label="Attach pictures or files" title="Attach pictures or files" onClick={() => void window.buzzard.chooseAttachments().then(add)}><Paperclip size={16} /></button>
         <label className="pick" title={MODES[mode][1]}><span className="hidden">Permissions</span>
           <select value={mode} disabled={busy} onChange={(event) => void buzzard.setMode(event.target.value as Mode)}>
             {Object.entries(MODES).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
@@ -135,7 +169,7 @@ export const Composer: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu
         {state.usage?.contextPercent != null && <small title="How full the model's context was at the last request">{state.usage.contextPercent}% context</small>}
         <button type="button" className="ghost" disabled={busy} aria-expanded={modelMenu} onClick={() => setModelMenu(!modelMenu)}><span className="cut">{state.models?.active || state.engine?.model}</span><ChevronDown size={14} aria-hidden /></button>
         {state.working === "chat" ? <button type="button" className="round" onClick={buzzard.stop} disabled={state.stopping} aria-label="Stop"><Square size={13} fill="currentColor" /></button>
-          : <button type="button" className="round" onClick={() => send()} disabled={!text.trim() || (busy && !text.startsWith("/"))} aria-label="Send"><ArrowUp size={17} /></button>}
+          : <button type="button" className="round" onClick={() => send()} disabled={!text.trim()} aria-label="Send"><ArrowUp size={17} /></button>}
       </div>
     </div>
   );

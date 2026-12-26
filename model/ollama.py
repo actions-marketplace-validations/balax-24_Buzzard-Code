@@ -1,6 +1,7 @@
 import os
 import json
 import httpx
+from model.images import ollama_messages
 from typing import List, Dict, Any, Generator, Optional
 from model.provider import ModelProvider
 
@@ -231,7 +232,7 @@ class OllamaProvider(ModelProvider):
             merged_options = self._build_options(options)
             payload = {
                 "model": self.model_name,
-                "messages": norm_messages,
+                "messages": ollama_messages(norm_messages),
                 "stream": False,
                 "think": self.think,
                 "keep_alive": self.keep_alive,
@@ -332,7 +333,7 @@ class OllamaProvider(ModelProvider):
             merged_options = self._build_options(options)
             payload = {
                 "model": self.model_name,
-                "messages": norm_messages,
+                "messages": ollama_messages(norm_messages),
                 "stream": True,
                 "think": self.think,
                 "keep_alive": self.keep_alive,

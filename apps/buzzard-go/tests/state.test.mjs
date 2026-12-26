@@ -59,3 +59,13 @@ test("console output is kept in order and the end is marked", () => {
   assert.equal(state.console.running, false);
   assert.match(state.console.text, /^> buzzard doctor\nfine\n\n\[ended with code 2\]/);
 });
+
+test("a chat keeps its file while it grows, and a new chat starts without one", () => {
+  let state = reducer({ ...initial, engine }, { type: "saved", id: "chat-1" });
+  state = play(reducer(state, { type: "working", work: "chat", message: "Look", pictures: ["a.png"] }), ["run/finished", { runId: "t", status: "completed", finalAnswer: "A dot" }]);
+  assert.equal(state.chatId, "chat-1");
+  assert.deepEqual(state.messages[0].pictures, ["a.png"]);
+  assert.ok(state.messages[1].seconds >= 0 && state.messages[1].at > 0);
+  state = reducer(reducer(state, { type: "queue", queue: [{ text: "next", pictures: [] }] }), { type: "chat", messages: [], id: null });
+  assert.deepEqual([state.chatId, state.messages, state.queue], [null, [], []]);
+});

@@ -145,3 +145,12 @@ def format_gemini_image_part(media_type: str, b64_data: str) -> Dict[str, Any]:
             "data": b64_data,
         },
     }
+
+
+def ollama_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Ollama takes the pictures of a message as plain base64 text."""
+    return [
+        {**message, "images": [image[1] if isinstance(image, tuple) else encode_image(resolve_image_path(image))[1] for image in message["images"]]}
+        if message.get("images") else message
+        for message in messages
+    ]

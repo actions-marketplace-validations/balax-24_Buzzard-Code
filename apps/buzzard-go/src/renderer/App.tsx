@@ -1,41 +1,46 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { FolderOpen, GitCompare, Plus, ScanLine, Scale, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
+import { ChartColumn, FolderOpen, GitCompare, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
 import { Shell } from "./commands";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { BuzzardMark } from "./components/BuzzardMark";
 import { Chat } from "./components/Chat";
+import { ChatList } from "./components/ChatList";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { GateView } from "./components/GateView";
 import { ImportModal } from "./components/ImportModal";
+import { Palette } from "./components/Palette";
 import { SettingsView } from "./components/SettingsView";
 import { SidePanel } from "./components/SidePanel";
+import { StatsView } from "./components/StatsView";
 import { TeamView } from "./components/TeamView";
 import { TrialView } from "./components/TrialView";
 import { Welcome } from "./components/Welcome";
 import { XrayView } from "./components/XrayView";
-import { Screen, useBuzzard, Work } from "./useBuzzard";
+import { getPrefs } from "./prefs";
+import { Screen, useBuzzard } from "./useBuzzard";
 
-const CHECKS: { id: Work; label: string; icon: typeof Scale }[] = [
+const CHECKS: { id: Screen; label: string; icon: typeof Scale }[] = [
   { id: "xray", label: "X-ray", icon: ScanLine },
   { id: "trial", label: "Trial", icon: Scale },
   { id: "team", label: "Team", icon: Users },
   { id: "gate", label: "Gate", icon: ShieldCheck },
+  { id: "stats", label: "Stats", icon: ChartColumn },
 ];
-const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", settings: "Settings" };
+const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", stats: "Stats", settings: "Settings" };
 
 export const App: React.FC = () => {
   const buzzard = useBuzzard();
   const { state } = buzzard;
   const [screen, setScreen] = useState<Screen>("chat");
-  const [tab, setTab] = useState("models");
+  const [tab, setTab] = useState("general");
   const [panel, setPanel] = useState<"changes" | "commits" | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [modelMenu, setModelMenu] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [searching, setSearching] = useState(false);
   const folder = state.engine?.workspace.split(/[\\/]/).filter(Boolean).pop();
   const changed = state.changes ? state.changes.files.length + state.changes.more : 0;
   const busy = state.working !== null;
-  const current = new Set([...state.messages, state.live].map((item) => item?.taskId));
 
   const shell: Shell = useMemo(() => ({
     buzzard,
@@ -62,11 +67,16 @@ export const App: React.FC = () => {
     document.title = folder ? `${folder} · Buzzard Go` : "Buzzard Go";
   }, [folder]);
 
+  const { open } = buzzard;
+  useEffect(() => { // once, when the window opens
+    if (getPrefs().reopen) void window.buzzard.recentProjects().then(([last]) => (last ? open(last) : undefined));
+  }, [open]);
+
   useEffect(() => {
     if (!state.engine) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const action = { n: newChat, j: () => setConsoleOpen((open) => !open), b: () => setPanel((open) => (open ? null : "changes")), ",": () => setScreen("settings") }[event.key.toLowerCase()];
+      const action = { n: newChat, k: () => setSearching(true), j: () => setConsoleOpen((open) => !open), b: () => setPanel((open) => (open ? null : "changes")), ",": () => setScreen("settings") }[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
       action();
@@ -82,23 +92,13 @@ export const App: React.FC = () => {
       <nav className="side" aria-label="Main">
         <div className="brand"><BuzzardMark size={22} /> Buzzard Go</div>
         <button className="row strong" onClick={newChat} disabled={busy} title="Ctrl+N"><Plus size={16} aria-hidden /> New chat</button>
+        <button className="row" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={16} aria-hidden /> Search</button>
         {CHECKS.map(({ id, label, icon: Icon }) => (
           <button key={id} className="row" aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>
             <Icon size={16} aria-hidden /> {label}{state.working === id && <span className="dot" role="status" aria-label="Working" />}
           </button>
         ))}
-        <h2>Tasks</h2>
-        <div className="tasks">
-          <button className="row" aria-current={screen === "chat" ? "page" : undefined} onClick={() => setScreen("chat")}>
-            <span className="cut">{state.messages.find((item) => item.role === "user")?.text || "Current chat"}</span>
-            {state.working === "chat" && <span className="dot" role="status" aria-label="Working" />}
-          </button>
-          {state.history.filter((task) => !current.has(task.taskId)).map((task) => (
-            <button key={task.taskId} className="row soft" disabled={busy} title={task.goal} onClick={() => { setScreen("chat"); void buzzard.openTask(task); }}>
-              <span className="cut">{task.goal || task.taskId}</span>{task.unfinished && <small>Unfinished</small>}
-            </button>
-          ))}
-        </div>
+        <ChatList buzzard={buzzard} active={screen === "chat"} onOpen={() => setScreen("chat")} />
         <button className="row" aria-current={screen === "settings" ? "page" : undefined} onClick={() => setScreen("settings")} title="Ctrl+,"><Gear size={16} aria-hidden /> Settings</button>
         <button className="row project" onClick={() => void choose()} disabled={busy} title={`${state.engine.workspace}\nOpen another project`}>
           <FolderOpen size={16} aria-hidden /><span className="cut">{folder}</span><small className="cut">{state.project?.branch}</small>
@@ -106,7 +106,7 @@ export const App: React.FC = () => {
       </nav>
       <div className="center">
         <header className="bar">
-          <strong>{TITLES[screen]}</strong>
+          <strong className="cut">{screen === "chat" ? state.chats.find((chat) => chat.id === state.chatId)?.title ?? "New chat" : TITLES[screen]}</strong>
           {state.status?.killSwitch && <span className="tag bad">Emergency stop is on</span>}
           <span className="grow" />
           <button className="ghost" aria-pressed={consoleOpen} onClick={shell.toggleConsole} title="Ctrl+J"><Terminal size={15} aria-hidden /> Console</button>
@@ -122,6 +122,7 @@ export const App: React.FC = () => {
             {screen === "trial" && <TrialView buzzard={buzzard} />}
             {screen === "team" && <TeamView buzzard={buzzard} />}
             {screen === "gate" && <GateView buzzard={buzzard} />}
+            {screen === "stats" && <StatsView buzzard={buzzard} />}
             {screen === "settings" && <SettingsView shell={shell} tab={tab} setTab={setTab} />}
           </main>
           {panel && <SidePanel buzzard={buzzard} tab={panel} setTab={setPanel} onClose={() => setPanel(null)} />}
@@ -129,6 +130,7 @@ export const App: React.FC = () => {
         {consoleOpen && <ConsolePanel buzzard={buzzard} onClose={() => setConsoleOpen(false)} />}
       </div>
       {state.approval && <ApprovalModal key={state.approval.requestId} request={state.approval} onDecide={(decision) => buzzard.answer(state.approval!.requestId, decision)} />}
+      {searching && <Palette shell={shell} onClose={() => setSearching(false)} />}
       {importing && <ImportModal onClose={() => setImporting(false)} onImported={(taskId) => {
         setImporting(false);
         setScreen("chat");

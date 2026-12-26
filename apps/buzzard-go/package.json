@@ -1,6 +1,6 @@
 {
   "name": "buzzard-go",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Buzzard Go: X-ray code changes and put coding agents on trial, in a desktop app",
   "main": "dist/main/main.js",
   "scripts": {
@@ -30,6 +30,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.1"

@@ -23,14 +23,16 @@ import os
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Dict, IO, Optional
+from typing import Any, Callable, Dict, IO, List, Optional
 
 from agent.run_session import ALLOW, ALLOW_SESSION, DECISIONS, DENY, ApprovalRequest, RunSession
 from core.config import redact_secrets
 from core.usage import SessionUsage
 from runtime.checks import CheckInputError, Checks
 from runtime.features import FeatureError, Features, answer_in_chat
+from runtime.stats import record
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +236,8 @@ class StdioRuntimeServer:
             event_bus=bus,
         )
         self.checks = Checks(Path(self.workspace), self.notify, self._ask_approval, self.session.stop_event,
-                             lambda: self.session.provider)
+                             lambda: self.session.provider,
+                             lambda kind, started, status, found: self._remember(kind, self.usage, started, status, found=found))
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "serverInfo": {"name": "buzzard-code"},
@@ -273,6 +276,7 @@ class StdioRuntimeServer:
 
         run_id = f"task-{uuid.uuid4().hex[:8]}"
         goal = goal.strip()
+        images = self._images(params.get("images"))
         target, scope = "localhost", ["localhost", "127.0.0.1"]
         if params.get("route") is True:  # decide as the terminal app does
             from agent.intent import is_actionable_task, is_coding_task
@@ -285,7 +289,7 @@ class StdioRuntimeServer:
                 raise RpcError(INVALID_REQUEST, "The emergency stop is on. Release it before starting a task.")
             coding = is_coding_task(goal) or goal.startswith("/")
             if not coding and not is_actionable_task(goal) and not has_file_mention(goal):
-                return self._begin_run(run_id, lambda: self._answer(run_id, goal))
+                return self._begin_run(run_id, lambda: self._answer(run_id, goal, images), "chat")
             scope = list((self.session.config.get("security") or {}).get("scope") or scope)
             if not coding:
                 targets = _extract_targets_from_text(goal)
@@ -294,16 +298,31 @@ class StdioRuntimeServer:
                     raise RpcError(INVALID_PARAMS, f"{', '.join(outside)} is outside the authorized scope ({', '.join(scope)}). "
                                                    "Add it in the settings only if you are allowed to test it.")
                 target = targets[0] if targets else scope[0]
-        return self._begin_run(run_id, lambda: self.session.run(goal, target=target, scope=scope, session_id=run_id, attempts=attempts))
+        return self._begin_run(run_id, lambda: self.session.run(goal, target=target, scope=scope, session_id=run_id, attempts=attempts,
+                                                                images=images))
 
-    def _answer(self, run_id: str, text: str) -> Any:
+    def _images(self, value: Any) -> List[str]:
+        """Pictures in the project that go along with a message, as full paths."""
+        from model.images import ImageError, resolve_image_path
+
+        if value is None:
+            return []
+        if not isinstance(value, list) or len(value) > 10 or not all(isinstance(item, str) for item in value):
+            raise RpcError(INVALID_PARAMS, "images must be a list of at most 10 paths.")
+        try:
+            return [str(resolve_image_path(str(Path(self.workspace or ".") / item), Path(self.workspace or "."))) for item in value]
+        except ImageError as error:
+            raise RpcError(INVALID_PARAMS, str(error)) from None
+
+    def _answer(self, run_id: str, text: str, images: Optional[List[str]] = None) -> Any:
         """A question that needs no tools."""
         from agent.run_session import RunOutcome
 
         assert self.session is not None
         self.session.stop_event.clear()
         try:
-            answer = answer_in_chat(self.session, text, self.session.on_delta, self.session.stop_event)
+            answer = answer_in_chat(self.session, text, self.session.on_delta, self.session.stop_event, images,
+                                    lambda sent, received: self.usage.record(sent, received, True, str(getattr(self.session.provider, "model_name", ""))))
         except Exception as error:  # the provider's message is what the user needs to see
             return RunOutcome(run_id, "failed", error=str(error))
         return RunOutcome(run_id, "cancelled" if self.session.stop_event.is_set() else "completed", final_answer=answer)
@@ -334,7 +353,7 @@ class StdioRuntimeServer:
         return {"tasks": [{"taskId": item.session_id, "status": item.status, "turn": item.turn,
                            "goal": item.goal, "updatedAt": item.updated_at} for item in saved]}
 
-    def _begin_run(self, run_id: str, work: Callable[[], Any]) -> Dict[str, Any]:
+    def _begin_run(self, run_id: str, work: Callable[[], Any], kind: str = "task") -> Dict[str, Any]:
         with self._run_metrics_lock:
             self._run_started_at = time.monotonic()
             self._run_metrics = {
@@ -344,13 +363,16 @@ class StdioRuntimeServer:
                 "countsEstimated": False,
                 "turns": 0,
             }
-        self._run_thread = threading.Thread(target=self._run_task, args=(run_id, work), daemon=True)
+        self._run_thread = threading.Thread(target=self._run_task, args=(run_id, work, kind), daemon=True)
         self._run_thread.start()
         return {"runId": run_id}
 
-    def _run_task(self, run_id: str, work: Callable[[], Any]) -> None:
+    def _run_task(self, run_id: str, work: Callable[[], Any], kind: str = "task") -> None:
         assert self.session is not None
+        before, started = replace(self.usage), time.monotonic()
+        self.session.last_verification = None
         outcome = work()
+        self._remember(kind, before, started, outcome.status, self.session.last_verification)
         self._deny_pending()
         if outcome.evidence_report:
             self.notify("run/evidence", {"runId": run_id, "report": outcome.evidence_report})
@@ -395,6 +417,15 @@ class StdioRuntimeServer:
     def refuse_while_busy(self) -> None:
         if self._run_thread is not None and self._run_thread.is_alive():
             raise RpcError(BUSY, "A task is already running; cancel it or wait until it finishes.")
+
+    def _remember(self, kind: str, before: SessionUsage, started: float, status: str, verification: Any = None, found: int = 0) -> None:
+        """One line for the statistics page; see stats.py for what it holds."""
+        used = self.usage
+        cost = used.cost_usd - before.cost_usd if used.cost_known else None
+        record(kind, Path(self.workspace or ".").name, str(getattr(getattr(self.session, "provider", None), "model_name", "")), status,
+               verified=bool(getattr(verification, "passed", False)) if getattr(verification, "test_command", None) else None, cost=cost,
+               seconds=time.monotonic() - started, requests=used.requests - before.requests, sent=used.input_tokens - before.input_tokens,
+               received=used.output_tokens - before.output_tokens, cached=used.cached_input_tokens - before.cached_input_tokens, found=found)
 
     def _run_cancel(self, params: Dict[str, Any]) -> Dict[str, Any]:
         assert self.session is not None

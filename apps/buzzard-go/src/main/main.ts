@@ -3,6 +3,7 @@ import { execFile, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { EngineEvent, ImportSource, Reply, Status, WINDOW_METHODS } from "../shared/types";
+import { addAttachment, attachFile } from "./attachments";
 import { CommandRunner } from "./console";
 import { Engine, findEngine } from "./engine";
 
@@ -140,6 +141,20 @@ const HELP_PAGES = ["https://openrouter.ai/", "https://console.anthropic.com", "
 ipcMain.handle("help:open", async (_event, url: unknown) => {
   if (typeof url === "string" && HELP_PAGES.some((page) => url.startsWith(page))) await shell.openExternal(url);
 });
+
+ipcMain.handle("attach:add", (_event, name: unknown, data: unknown) =>
+  reply(async () => {
+    if (!workspace) throw new Error("Open a project first.");
+    if (typeof name !== "string" || !(data instanceof ArrayBuffer)) throw new Error("This file cannot be attached.");
+    return addAttachment(workspace, name, Buffer.from(data));
+  }));
+
+ipcMain.handle("attach:choose", () =>
+  reply(async () => {
+    if (!window || !workspace) return [];
+    const chosen = await dialog.showOpenDialog(window, { title: "Attach files", defaultPath: workspace, properties: ["openFile", "multiSelections"] });
+    return chosen.canceled ? [] : chosen.filePaths.map((file) => attachFile(workspace, file));
+  }));
 
 ipcMain.handle("chat:export", (_event, text: unknown) =>
   reply(async () => {

@@ -137,7 +137,8 @@ class RunSession:
         return self._run_lock.locked()
 
     def run(
-        self, goal: str, target: str, scope: List[str], session_id: Optional[str] = None, attempts: Optional[int] = None
+        self, goal: str, target: str, scope: List[str], session_id: Optional[str] = None, attempts: Optional[int] = None,
+        images: Optional[List[str]] = None,
     ) -> RunOutcome:
         """Runs one task to completion on the calling thread. Only one task runs at a time."""
         session_id = session_id or f"task-{uuid.uuid4().hex[:8]}"
@@ -151,7 +152,7 @@ class RunSession:
             if count > 1 and not self.plan_mode:
                 from agent.best_of import run_best_of
                 return run_best_of(self, goal, target, scope, session_id, count)
-            return self._run(goal, target, scope, session_id)
+            return self._run(goal, target, scope, session_id, images=images)
         finally:
             self._finish(session_id)
 
@@ -194,7 +195,7 @@ class RunSession:
 
     def _run(
         self, goal: str, target: str, scope: List[str], session_id: str,
-        history: Optional[List[Dict[str, Any]]] = None,
+        history: Optional[List[Dict[str, Any]]] = None, images: Optional[List[str]] = None,
     ) -> RunOutcome:
         from agent.loop import AgentLoop
 
@@ -227,6 +228,7 @@ class RunSession:
                 session_id=session_id,
                 conversation_history=history if history is not None else self.conversation[-MAX_CONVERSATION_MESSAGES:],
                 attached_context=build_mention_context(goal),
+                images=images,
             )
         except Exception as error:
             logger.exception("Agent loop failed")

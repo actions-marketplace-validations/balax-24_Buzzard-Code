@@ -208,6 +208,75 @@ export interface CustomCommand {
   name: string;
   description: string;
   source: string;
+  text: string;
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  pinned: boolean;
+  updated: number;
+  messages: number;
+  snippet: string;
+}
+export type ReplyStyle = "default" | "short" | "detailed" | "teach" | "plain";
+export interface Instructions {
+  own: string;
+  ownPath: string;
+  project: string;
+  projectFile: string;
+  projectExists: boolean;
+  limit: number;
+  style: ReplyStyle;
+  language: string;
+}
+/** Limits for one task; `work` counts tokens. */
+export interface Limits {
+  usd: number | null;
+  minutes: number | null;
+  work: number | null;
+  turns: number | null;
+}
+export interface PermissionRule {
+  effect: "allow" | "ask" | "deny";
+  tool: string;
+  argument: string;
+  pattern: string;
+}
+export interface Permissions {
+  mode: "default" | "ask" | "accept_edits_ask_commands";
+  rules: PermissionRule[];
+  problem: string;
+}
+export interface McpServer {
+  name: string;
+  address: string;
+  variables: string[];
+  connected: boolean;
+  problem: string;
+  tools: string[];
+}
+export interface StatsShare {
+  name: string;
+  count: number;
+  work: number;
+  cost: number;
+}
+export interface Stats {
+  days: { date: string; count: number; work: number; cost: number }[];
+  total: { count: number; tasks: number; completed: number; judged: number; verified: number; requests: number; sent: number; received: number; cached: number; seconds: number; found: number; cost: number | null };
+  kinds: Record<string, number>;
+  models: StatsShare[];
+  projects: StatsShare[];
+  streak: { current: number; longest: number };
+  activeDays: number;
+  project: string;
+}
+/** A file that goes along with a message: a picture, or a file to mention. */
+export interface Attachment {
+  path: string;
+  picture: boolean;
+  preview?: string;
 }
 
 interface CheckEnd {
@@ -255,6 +324,8 @@ export const WINDOW_METHODS = [
   "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",
   "git/changes", "git/log", "files/find", "memory/list", "memory/add", "memory/forget", "memory/clear", "memory/setEnabled",
   "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set",
+  "chats/list", "chats/open", "chats/save", "chats/change", "chats/delete", "stats/get", "instructions/get", "instructions/save", "personal/set",
+  "limits/get", "limits/set", "permissions/get", "permissions/save", "mcp/list", "mcp/save", "commands/save",
   "checkpoint/listTask", "checkpoint/restoreTask",
 ] as const;
 export type WindowMethod = (typeof WINDOW_METHODS)[number];
@@ -273,6 +344,9 @@ export interface BuzzardApi {
   openSettingsFile: (id: string) => Promise<Reply<null>>;
   openInEditor: (file: string) => Promise<Reply<null>>;
   openHelp: (url: string) => Promise<void>;
+  setZoom: (factor: number) => void;
+  attach: (name: string, data: ArrayBuffer) => Promise<Reply<Attachment>>;
+  chooseAttachments: () => Promise<Reply<Attachment[]>>;
   exportChat: (text: string) => Promise<Reply<string | null>>;
   runCommand: (line: string) => Promise<Reply<null>>;
   stopCommand: () => Promise<void>;

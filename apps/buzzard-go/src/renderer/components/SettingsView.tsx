@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useState } from "react";
 import { DoctorReport, ModelSource, Status, ToolInfo } from "../../shared/types";
 import { COMMANDS, Shell } from "../commands";
 import { Buzzard } from "../useBuzzard";
+import { General, Instructions, Limits, McpServers, Prompts, Rules } from "./SettingsForms";
 
 const TABS: [id: string, name: string][] = [
-  ["models", "Models"], ["usage", "Usage"], ["memory", "Memory"], ["safety", "Safety"], ["connections", "Connections"], ["commands", "Commands"],
-  ["tools", "Tools"], ["diagnostics", "Diagnostics"], ["about", "About"],
+  ["general", "General"], ["models", "Models"], ["instructions", "Instructions"], ["prompts", "Saved prompts"], ["memory", "Memory"], ["usage", "Usage and limits"],
+  ["safety", "Permissions"], ["connections", "Connections"], ["tools", "Tools"], ["diagnostics", "Diagnostics"], ["about", "About"],
 ];
 type Part = React.FC<{ shell: Shell }>;
 const SITE = "https://balax-24.github.io/Buzzard-Code/";
@@ -68,7 +69,8 @@ const Models: Part = ({ shell: { buzzard } }) => {
   );
 };
 
-const Usage: Part = ({ shell: { buzzard } }) => {
+const Usage: Part = ({ shell }) => {
+  const { buzzard } = shell;
   const { usage, models } = buzzard.state;
   useEffect(() => void buzzard.load("usage"), []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!usage) return null;
@@ -84,6 +86,7 @@ const Usage: Part = ({ shell: { buzzard } }) => {
         <dt>Context</dt><dd>{usage.contextWindow ? `${usage.contextPercent ?? 0}% of ${count(usage.contextWindow)} tokens` : "unknown for this model"}</dd><dt>Messages kept</dt><dd>{usage.messages}</dd>
       </dl>
       <button onClick={async () => { await buzzard.request("session/compact"); await buzzard.load("usage"); }}>Forget all but the latest messages</button>
+      <Limits shell={shell} />
     </>
   );
 };
@@ -112,7 +115,8 @@ const Memory: Part = ({ shell: { buzzard } }) => {
   );
 };
 
-const Safety: Part = ({ shell: { buzzard } }) => {
+const Safety: Part = ({ shell }) => {
+  const { buzzard } = shell;
   const status = buzzard.state.status as Status;
   const [host, setHost] = useState("");
   const setScope = async (hosts: string[]) => {
@@ -125,9 +129,8 @@ const Safety: Part = ({ shell: { buzzard } }) => {
   };
   return (
     <>
-      <h3>What runs without asking</h3>
-      <p>{status.allowed.length ? `In this chat: ${status.allowed.join(", ")}.` : "Nothing in this chat."} You choose this below the message box and in each question.</p>
-      <FileButton buzzard={buzzard} id="permissions" />
+      <p>{status.allowed.length ? `Without asking, this chat may run: ${status.allowed.join(", ")}.` : "In this chat, Buzzard asks before every edit and command."} You choose this below the message box and in each question.</p>
+      <Rules shell={shell} />
       <h3>Emergency stop</h3>
       <div className="item"><span>{status.killSwitch ? "On: every tool and command is blocked." : "Blocks every tool and command at once, until you release it."}</span>
         <button className={status.killSwitch ? "primary" : "danger"} onClick={() => void stop(!status.killSwitch)}>{status.killSwitch ? "Release" : "Stop everything"}</button></div>
@@ -142,32 +145,21 @@ const Safety: Part = ({ shell: { buzzard } }) => {
   );
 };
 
-const Connections: Part = ({ shell: { buzzard } }) => {
+const Connections: Part = ({ shell }) => {
+  const { buzzard } = shell;
   const status = buzzard.state.status as Status;
   return (
     <>
-      <h3>MCP servers</h3>
-      <p className="soft">Extra tools from other programs. After editing the file, open the project again to connect.</p>
-      {status.mcp.map((server) => <div key={server.name} className="item"><span><strong>{server.name}</strong><small>{server.detail}</small></span><span className={`tag ${server.connected ? "good" : "bad"}`}>{server.connected ? "Connected" : "Failed"}</span></div>)}
-      <FileButton buzzard={buzzard} id="mcp" />
+      <McpServers shell={shell} />
       <h3>Hooks</h3>
       <p className={status.hookProblem ? "wrong" : "soft"}>{status.hookProblem || `${status.hooks} set up. Your own commands before and after tools, and when a task ends.`}</p>
       <FileButton buzzard={buzzard} id="hooks" />
       <h3>Settings files</h3>
+      <FileButton buzzard={buzzard} id="mcp" /><FileButton buzzard={buzzard} id="permissions" />
       <FileButton buzzard={buzzard} id="project" /><FileButton buzzard={buzzard} id="config" />
     </>
   );
 };
-
-const Commands: Part = ({ shell: { buzzard } }) => (
-  <>
-    <p>Save a prompt as <code>.buzzard/commands/name.md</code> in the project, or <code>~/.buzzard/commands/name.md</code> for all projects, then type <code>/name</code>. <code>$ARGUMENTS</code> becomes what you type after it.</p>
-    {buzzard.state.commands.map((item) => <div key={item.name} className="item"><span><code>/{item.name}</code><small>{item.description}</small></span><small>{item.source === "user" ? "Yours" : "This project"}</small></div>)}
-    {!buzzard.state.commands.length && <p className="soft">You have none yet.</p>}
-    <h3>Built in</h3>
-    {COMMANDS.map((item) => <div key={item.name} className="item"><code>/{item.name}{item.hint ? ` ${item.hint}` : ""}</code><small>{item.help}</small></div>)}
-  </>
-);
 
 const Tools: Part = ({ shell: { buzzard: { request } } }) => {
   const [tools, setTools] = useState<ToolInfo[]>([]);
@@ -201,30 +193,23 @@ const Diagnostics: Part = ({ shell: { buzzard: { request } } }) => {
   );
 };
 
-const About: Part = ({ shell }) => {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? "dark");
-  return (
-    <>
-      <p>The model proposes. Code decides.</p>
-      <div className="field"><label htmlFor="theme">Appearance</label><select id="theme" value={theme} onChange={(event) => { setTheme(event.target.value); applyTheme(event.target.value); }}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Same as Windows</option></select></div>
-      <h3>Keyboard</h3>
-      <dl><dt>New chat</dt><dd>Ctrl+N</dd><dt>Changes</dt><dd>Ctrl+B</dd><dt>Console</dt><dd>Ctrl+J</dd><dt>Settings</dt><dd>Ctrl+,</dd><dt>New line</dt><dd>Shift+Enter</dd><dt>Stop a task</dt><dd>Escape</dd></dl>
-      <h3>More</h3>
-      <div className="line"><button onClick={() => void window.buzzard.openHelp(SITE)}>Website</button><button onClick={() => void window.buzzard.openHelp("https://github.com/balax-24/Buzzard-Code")}>Source code</button>
-        <button onClick={() => { shell.toggleConsole(); void shell.buzzard.console("--help"); }}>All command-line commands</button></div>
-    </>
-  );
-};
+const About: Part = ({ shell }) => (
+  <>
+    <p>The model proposes. Code decides.</p>
+    <h3>Keyboard</h3>
+    <dl><dt>New chat</dt><dd>Ctrl+N</dd><dt>Search chats and commands</dt><dd>Ctrl+K</dd><dt>Changes</dt><dd>Ctrl+B</dd><dt>Console</dt><dd>Ctrl+J</dd><dt>Settings</dt><dd>Ctrl+,</dd><dt>Earlier messages</dt><dd>Up arrow, in an empty message box</dd><dt>Stop a task</dt><dd>Escape</dd></dl>
+    <h3>Commands</h3>
+    {COMMANDS.map((item) => <div key={item.name} className="item"><code>/{item.name}{item.hint ? ` ${item.hint}` : ""}</code><small>{item.help}</small></div>)}
+    <h3>More</h3>
+    <div className="line"><button onClick={() => void window.buzzard.openHelp(SITE)}>Website</button><button onClick={() => void window.buzzard.openHelp("https://github.com/balax-24/Buzzard-Code")}>Source code</button>
+      <button onClick={() => { shell.toggleConsole(); void shell.buzzard.console("--help"); }}>All command-line commands</button></div>
+  </>
+);
 
-export function applyTheme(theme: string): void {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("theme", theme);
-}
-
-const PARTS: Record<string, Part> = { models: Models, usage: Usage, memory: Memory, safety: Safety, connections: Connections, commands: Commands, tools: Tools, diagnostics: Diagnostics, about: About };
+const PARTS: Record<string, Part> = { general: General, models: Models, instructions: Instructions, prompts: Prompts, usage: Usage, memory: Memory, safety: Safety, connections: Connections, tools: Tools, diagnostics: Diagnostics, about: About };
 
 export const SettingsView: React.FC<{ shell: Shell; tab: string; setTab: (tab: string) => void }> = ({ shell, tab, setTab }) => {
-  const Open = PARTS[tab] ?? Models;
+  const Open = PARTS[tab] ?? General;
   return (
     <section className="settings">
       <nav aria-label="Settings">{TABS.map(([id, name]) => <button key={id} className="row" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>

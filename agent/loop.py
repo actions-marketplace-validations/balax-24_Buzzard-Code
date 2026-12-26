@@ -877,10 +877,13 @@ class AgentLoop:
         session_id: Optional[str] = None,
         conversation_history: Optional[List[Dict[str, Any]]] = None,
         attached_context: str = "",
+        images: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
-        Executes the agent loop until completion or max iterations.
+        Executes the agent loop until completion or max iterations. `images` are paths of pictures that
+        go along with the task; the provider reads and formats them.
         """
+        self.task_images = list(images or [])
         session_id = session_id or f"session-{uuid.uuid4().hex[:8]}"
         self.run_target, self.run_scope = target, scope or [target]
         # Quiet runs point the shared console at a buffer; put it back afterwards. The private
@@ -1159,6 +1162,8 @@ class AgentLoop:
             system_prompt += NATIVE_TOOLS_GUIDANCE
         if is_coding:
             from agent.project_context import load_project_instructions
+            from core.personal import personal_prompt
+            system_prompt += personal_prompt(self.config)
             system_prompt += load_project_instructions(self.config.get("workspace"))
             from agent.project_memory import memory_prompt
             system_prompt += memory_prompt(self.config.get("workspace"))
@@ -1223,7 +1228,10 @@ class AgentLoop:
             )
         # Earlier user and assistant turns, so follow-up requests have their context
         messages.extend(conversation_history or [])
-        messages.append({"role": "user", "content": user_prompt + attached_context})
+        request: Dict[str, Any] = {"role": "user", "content": user_prompt + attached_context}
+        if getattr(self, "task_images", None):
+            request["images"] = self.task_images
+        messages.append(request)
 
         iteration = 0
         repeated_turns = 0
