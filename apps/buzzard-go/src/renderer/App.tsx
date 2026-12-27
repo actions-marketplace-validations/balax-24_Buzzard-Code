@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChartColumn, FolderOpen, GitCompare, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
+import { ChartColumn, FolderOpen, GitCompare, GitPullRequest, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
 import { Shell } from "./commands";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { AppIcon } from "./components/BuzzardMark";
@@ -10,6 +10,7 @@ import { GateView } from "./components/GateView";
 import { ImportModal } from "./components/ImportModal";
 import { Palette } from "./components/Palette";
 import { SettingsView } from "./components/SettingsView";
+import { ShipView } from "./components/ShipView";
 import { SidePanel } from "./components/SidePanel";
 import { StatsView } from "./components/StatsView";
 import { TeamView } from "./components/TeamView";
@@ -25,9 +26,10 @@ const CHECKS: { id: Screen; label: string; icon: typeof Scale }[] = [
   { id: "trial", label: "Trial", icon: Scale },
   { id: "team", label: "Team", icon: Users },
   { id: "gate", label: "Gate", icon: ShieldCheck },
+  { id: "ship", label: "Ship", icon: GitPullRequest },
   { id: "stats", label: "Stats", icon: ChartColumn },
 ];
-const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", stats: "Stats", settings: "Settings" };
+const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", ship: "Ship", stats: "Stats", settings: "Settings" };
 
 export const App: React.FC = () => {
   const buzzard = useBuzzard();
@@ -124,10 +126,11 @@ export const App: React.FC = () => {
             {screen === "trial" && <TrialView buzzard={buzzard} />}
             {screen === "team" && <TeamView buzzard={buzzard} />}
             {screen === "gate" && <GateView buzzard={buzzard} />}
+            {screen === "ship" && <ShipView buzzard={buzzard} />}
             {screen === "stats" && <StatsView buzzard={buzzard} />}
             {screen === "settings" && <SettingsView shell={shell} tab={tab} setTab={setTab} />}
           </main>
-          {panel && <SidePanel buzzard={buzzard} tab={panel} setTab={setPanel} onClose={() => setPanel(null)} />}
+          {panel && <SidePanel buzzard={buzzard} tab={panel} setTab={setPanel} onClose={() => setPanel(null)} onCommit={() => setScreen("ship")} />}
         </div>
         {consoleOpen && <ConsolePanel buzzard={buzzard} onClose={() => setConsoleOpen(false)} />}
       </div>

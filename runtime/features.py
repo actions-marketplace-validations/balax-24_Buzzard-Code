@@ -66,6 +66,7 @@ class Features:
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
             "limits/set": self.limits_set, "permissions/get": self.permissions_get, "permissions/save": self.permissions_save,
             "mcp/list": self.mcp_list, "mcp/save": self.mcp_save, "commands/save": self.commands_save,
+            **{f"ship/{name}": self._shipping(name) for name in ("status", "github", "draft", "commit", "push", "pullRequest")},
             "checkpoint/listTask": self.checkpoint_list, "checkpoint/restoreTask": self.checkpoint_restore,
         }
 
@@ -324,6 +325,22 @@ class Features:
         return {"commands": [{"name": name, "description": str(item.get("description") or ""), "source": str(item.get("source") or "project"),
                               "text": self._command_text(item)}
                              for name, item in sorted(load_custom_commands(self.workspace).items())]}
+
+    # -- commits and pull requests -------------------------------------------------------
+    def _shipping(self, name: str) -> Callable[[Dict[str, Any]], Any]:
+        def handle(params: Dict[str, Any]) -> Any:
+            from runtime.ship import Ship, ShipError
+
+            ship = Ship(self.workspace, lambda: self.session.provider, lambda: self.server.checks.proof if self.server.checks else None)
+            if name in ("commit", "push", "pullRequest"):
+                self.server.refuse_while_busy()
+                if self.session.plan_mode:
+                    raise FeatureError("Plan only is on, so nothing is committed or sent.")
+            try:
+                return (ship.pull_request if name == "pullRequest" else getattr(ship, name))(params)
+            except ShipError as error:
+                raise FeatureError(str(error)) from None
+        return handle
 
     # -- saved chats ---------------------------------------------------------------------
     @property

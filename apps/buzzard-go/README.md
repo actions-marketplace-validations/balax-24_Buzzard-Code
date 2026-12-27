@@ -10,6 +10,7 @@ The Windows desktop app for Buzzard Code. It holds the engine, so people do not 
 | **Trial** | Gives one task to several agents, or takes existing branches, and lets their tests judge; puts the chosen solution into the project |
 | **Team** | Runs subtasks in parallel copies, planned by Buzzard or written by the user |
 | **Gate** | Checks commits as the GitHub Action does |
+| **Ship** | Commits exactly the chosen files, checks the commits (the gate and an X-ray), pushes, and opens the pull request with that proof attached. Never forces a push |
 | **Changes** | Uncommitted changes and recent commits, beside any screen |
 | **Console** | Any other Buzzard command, such as `skills list`, `bench` or `hack list`. It is not a shell |
 | **Settings** | Appearance, notifications, models and keys, instructions (yours, the project's, reply style and language), saved prompts, memory, usage and limits, permission rules, MCP servers and hooks, tools, diagnostics |

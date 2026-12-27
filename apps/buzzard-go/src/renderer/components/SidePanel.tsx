@@ -5,7 +5,7 @@ import { Diff } from "./Diff";
 
 type Tab = "changes" | "commits";
 
-export const SidePanel: React.FC<{ buzzard: Buzzard; tab: Tab; setTab: (tab: Tab) => void; onClose: () => void }> = ({ buzzard, tab, setTab, onClose }) => {
+export const SidePanel: React.FC<{ buzzard: Buzzard; tab: Tab; setTab: (tab: Tab) => void; onClose: () => void; onCommit: () => void }> = ({ buzzard, tab, setTab, onClose, onCommit }) => {
   const { state } = buzzard;
   const files = state.changes?.files ?? [];
   const edit = async (file: string) => {
@@ -20,6 +20,7 @@ export const SidePanel: React.FC<{ buzzard: Buzzard; tab: Tab; setTab: (tab: Tab
           <button aria-pressed={tab === "commits"} onClick={() => setTab("commits")}>Commits</button>
         </div>
         <span className="grow" />
+        {files.length > 0 && <button className="ghost" onClick={onCommit}>Commit</button>}
         <button className="icon" aria-label="Look again" onClick={() => void buzzard.load("changes", "commits")}><RefreshCw size={14} /></button>
         <button className="icon" aria-label="Close" onClick={onClose}><X size={15} /></button>
       </header>

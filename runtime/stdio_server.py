@@ -170,6 +170,7 @@ class StdioRuntimeServer:
             "check/xray": lambda values: self._check_start(self.checks.xray, values),
             "check/trial": lambda values: self._check_start(self.checks.trial, values),
             "check/gate": lambda values: self._check_start(self.checks.gate, values),
+            "check/ship": lambda values: self._check_start(self.checks.ship, values),
             "check/team": lambda values: self._check_start(self.checks.team, values),
             "check/useSolution": lambda values: self._change_files(self.checks.use_solution, values),
             "check/pin": lambda values: self._change_files(self.checks.pin, values),

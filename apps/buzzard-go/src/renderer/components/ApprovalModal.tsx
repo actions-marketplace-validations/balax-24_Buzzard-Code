@@ -6,6 +6,7 @@ const TITLES: Record<string, [title: string, allow: string]> = {
   "check.xray": ["Run this project's code?", "Run the X-ray"],
   "check.trial": ["Run these agents and their code?", "Start the trial"],
   "check.gate": ["Run this project's tests?", "Run the gate"],
+  "check.ship": ["Run this project's code?", "Check the commits"],
   "check.team": ["Let agents work on this?", "Start the team"],
   "terminal.execute": ["Run this command?", "Run it"],
   file_edit: ["Edit this file?", "Edit it"],

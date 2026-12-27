@@ -75,11 +75,20 @@ ipcMain.handle("project:open", (_event, folder: unknown) =>
     return info;
   }));
 
+/** These wait for other programs or a server. */
+const SLOW = new Set(["models/test", "doctor/run", "models/list", "ship/github", "ship/draft", "ship/commit", "ship/push", "ship/pullRequest"]);
+const pages = new Set<string>(); // the pull requests that the engine itself named may be opened
+
 ipcMain.handle("engine:request", (_event, method: unknown, params: unknown) =>
   reply(async () => {
     if (!(WINDOW_METHODS as readonly unknown[]).includes(method)) throw new Error("Unknown request.");
-    const slow = method === "models/test" || method === "doctor/run" || method === "models/list"; // they wait for other programs
-    return engine.request(method as string, (params ?? {}) as Record<string, unknown>, slow ? 180_000 : 60_000);
+    const slow = SLOW.has(method as string);
+    const value = await engine.request(method as string, (params ?? {}) as Record<string, unknown>, slow ? 180_000 : 60_000);
+    if (method === "ship/github" || method === "ship/pullRequest") {
+      const { url, pullRequest } = value as { url?: string; pullRequest?: string | null };
+      for (const page of [url, pullRequest]) if (page && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull\/\d+$|compare\/)/.test(page)) pages.add(page);
+    }
+    return value;
   }));
 
 ipcMain.handle("project:recent", () => recentProjects());
@@ -146,7 +155,7 @@ const HELP_PAGES = ["https://openrouter.ai/", "https://console.anthropic.com", "
   "https://dev.meta.ai", "https://ollama.com/", "https://balax-24.github.io/Buzzard-Code/", "https://github.com/balax-24",
   "https://balaharish.is-a.dev", "https://www.linkedin.com/in/balah4rish-saravanan"];
 ipcMain.handle("help:open", async (_event, url: unknown) => {
-  if (typeof url === "string" && HELP_PAGES.some((page) => url.startsWith(page))) await shell.openExternal(url);
+  if (typeof url === "string" && (pages.has(url) || HELP_PAGES.some((page) => url.startsWith(page)))) await shell.openExternal(url);
 });
 
 ipcMain.handle("attach:add", (_event, name: unknown, data: unknown) =>

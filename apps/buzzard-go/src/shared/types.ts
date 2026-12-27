@@ -131,6 +131,29 @@ export interface GateFinished extends CheckEnd {
   result?: GateResult;
   text?: string;
 }
+export interface ShipFinished extends CheckEnd {
+  kind: "ship";
+  result?: { passed: boolean; message: string; changedAnswers: number };
+  text?: string;
+}
+export interface ShipStatus {
+  branch: string;
+  default: string;
+  remote: string;
+  base: string; // what the commits are compared with
+  github: string; // "owner/name", or empty
+  files: { path: string; private: boolean }[];
+  commits: { id: string; subject: string }[];
+  unsent: number;
+  pushed: boolean;
+  author: string;
+  proof: { passed: boolean; current: boolean; text: string } | null;
+}
+export interface ShipGithub {
+  ready: boolean;
+  reason: "" | "none" | "missing" | "signedOut";
+  pullRequest: string | null;
+}
 export interface TeamFinished extends CheckEnd {
   kind: "team";
   result?: { applied: boolean; error?: string | null };
@@ -311,7 +334,7 @@ export type EngineEvent =
   | { method: "run/finished"; params: RunFinished }
   | { method: "check/progress"; params: { runId: string; text: string } }
   | { method: "check/agentOutput"; params: { name: string; text: string } }
-  | { method: "check/finished"; params: XrayFinished | TrialFinished | GateFinished | TeamFinished }
+  | { method: "check/finished"; params: XrayFinished | TrialFinished | GateFinished | TeamFinished | ShipFinished }
   | { method: "engine/exited"; params: { message: string } }
   | { method: "console/output"; params: { text: string } }
   | { method: "console/ended"; params: { code: number | null } };
@@ -319,7 +342,7 @@ export type EngineEvent =
 /** Requests the window may send. The main process refuses anything else. */
 export const WINDOW_METHODS = [
   "project/info", "agents/list", "check/xray", "check/trial", "check/useSolution", "check/pin",
-  "check/gate", "check/team", "run/start", "run/cancel", "run/resume", "approval/respond", "edit/undo",
+  "check/gate", "check/team", "check/ship", "ship/status", "ship/github", "ship/draft", "ship/commit", "ship/push", "ship/pullRequest", "run/start", "run/cancel", "run/resume", "approval/respond", "edit/undo",
   "models/list", "models/select", "models/setup", "models/test", "models/failoverTest",
   "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",
   "git/changes", "git/log", "files/find", "memory/list", "memory/add", "memory/forget", "memory/clear", "memory/setEnabled",

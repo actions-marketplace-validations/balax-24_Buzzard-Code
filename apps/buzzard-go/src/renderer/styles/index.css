@@ -179,3 +179,6 @@ dialog[open]{animation:rise .14s ease-out}@keyframes rise{from{opacity:0;transla
 .list>.question{margin-bottom:8px}
 .row.update{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));font-weight:500;margin-bottom:4px}.row.update>svg{color:var(--accent)}
 .welcome .update{width:auto;margin-top:6px}
+.stage{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px 18px}.stage>*+*,.stage form>*+*{margin-top:12px}.stage h2{font-size:15px}.stage input:not([type=checkbox]),.stage textarea{background-color:var(--bg)}
+.picks{max-height:260px;overflow-y:auto}.picks li{padding:6px 0}.picks li:last-child{border-bottom:0}.picks small{margin-left:auto}.stage .block{background:var(--bg);margin-top:4px}
+.ship .block .markdown>ul{list-style:none;padding:0}

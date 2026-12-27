@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef } from "react";
 import type { Dispatch } from "react";
 import { getPrefs } from "./prefs.ts";
 import type {
-  AgentInfo, ApprovalRequest, Attachment, ChatSummary, ChangedFile, Commit, CustomCommand, EngineEvent, EngineInfo, GateFinished, Mode, Models, ProjectInfo, Status,
+  AgentInfo, ApprovalRequest, Attachment, ChatSummary, ChangedFile, Commit, CustomCommand, EngineEvent, EngineInfo, GateFinished, Mode, Models, ProjectInfo, ShipFinished, Status,
   TaskSummary, TeamFinished, ToolEvent, TrialFinished, Usage, WindowMethod, XrayFinished,
 } from "../shared/types";
 
@@ -23,7 +23,7 @@ export interface Outgoing {
   pictures: Attachment[];
 }
 
-export type Check = "xray" | "trial" | "gate" | "team";
+export type Check = "xray" | "trial" | "gate" | "team" | "ship";
 export type Work = Check | "chat";
 export type Screen = Work | "stats" | "settings";
 
@@ -50,6 +50,7 @@ export interface State {
   trial: TrialFinished | null;
   gate: GateFinished | null;
   team: TeamFinished | null;
+  ship: ShipFinished | null;
   used: string | null; // the solution of the last trial that is now in the project
   approval: ApprovalRequest | null;
   messages: Message[];
@@ -79,7 +80,7 @@ type Action =
 
 export const initial: State = {
   engine: null, opening: false, project: null, status: null, models: null, usage: null, agents: null, history: [], chats: [], chatId: null, queue: [], commands: [], changes: null,
-  commits: [], working: null, stopping: false, steps: [], lanes: {}, xray: null, trial: null, gate: null, team: null, used: null, approval: null,
+  commits: [], working: null, stopping: false, steps: [], lanes: {}, xray: null, trial: null, gate: null, team: null, ship: null, used: null, approval: null,
   messages: [], live: null, problem: null, console: { text: "", running: false },
 };
 
@@ -186,7 +187,7 @@ export function reducer(state: State, action: Action): State {
   }
 }
 
-const METHODS = { xray: "check/xray", trial: "check/trial", gate: "check/gate", team: "check/team" } as const;
+const METHODS = { xray: "check/xray", trial: "check/trial", gate: "check/gate", team: "check/team", ship: "check/ship" } as const;
 
 /** Everything the screens can do. */
 function createActions(dispatch: Dispatch<Action>) {

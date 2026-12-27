@@ -66,6 +66,7 @@ class Checks:
         self.provider = provider
         self.finished = finished  # (kind, start time, status, differences found), for the statistics
         self._patches: Dict[str, bytes] = {}  # the cleared solutions of the last trial
+        self.proof: Any = None  # what the last check/ship found (ship.Proof)
         self._findings: List[Any] = []  # the last X-ray of this project's current files
 
     # -- information ---------------------------------------------------------------------
@@ -176,38 +177,74 @@ class Checks:
             "runs": runs, "note": "Agents and tests run as you, on your computer, without isolation. Each agent works on its own "
                                   "copy; your files stay as they are."})
 
-    def gate(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
-        """The completion gate on the commits since a branch or commit, in a separate checkout of HEAD."""
+    def _gate(self, base: str, title: Optional[str], progress: Callable[[str], None]) -> Any:
+        """Runs the completion gate in a separate checkout of HEAD."""
         from verification.pr_gate import run_pr_gate
         from verification.reproduce_first import BaseCheckout, check_directory
         from verification.trial_runners import remove_link, share_node_modules
 
-        base, title = _text(params, "base"), _text(params, "title", 1000)
-        if not base or base.startswith("-"):
-            raise CheckInputError("Choose the branch or commit to compare with.")
+        progress("checking out the committed code")
+        bench = check_directory(self.workspace).parent.parent / "gate" / uuid.uuid4().hex[:12]
+        shared = None
+        try:
+            with BaseCheckout(self.workspace, bench / "checkout") as checkout:
+                settings = ".buzzard/project.json"
+                if (self.workspace / settings).is_file() and not (checkout.path / settings).exists():
+                    checkout.copy_in([settings])
+                shared = share_node_modules(self.workspace, bench)
+                progress("running the tests and the other checks")
+                try:
+                    return run_pr_gate(checkout.path, base, title)
+                finally:
+                    if shared is not None:  # first, so that removing the checkout cannot follow it into the project
+                        remove_link(shared)
+        finally:
+            shutil.rmtree(bench, ignore_errors=True)
+
+    def gate(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """The completion gate on the commits since a branch or commit, in a separate checkout of HEAD."""
+        base, title = self._base(params), _text(params, "title", 1000)
 
         def work(progress: Callable[[str], None]) -> Dict[str, Any]:
-            progress("checking out the committed code")
-            bench = check_directory(self.workspace).parent.parent / "gate" / uuid.uuid4().hex[:12]
-            shared = None
-            try:
-                with BaseCheckout(self.workspace, bench / "checkout") as checkout:
-                    settings = ".buzzard/project.json"
-                    if (self.workspace / settings).is_file() and not (checkout.path / settings).exists():
-                        checkout.copy_in([settings])
-                    shared = share_node_modules(self.workspace, bench)
-                    progress("running the tests and the other checks")
-                    try:
-                        result = run_pr_gate(checkout.path, base, title)
-                    finally:
-                        if shared is not None:  # first, so that removing the checkout cannot follow it into the project
-                            remove_link(shared)
-            finally:
-                shutil.rmtree(bench, ignore_errors=True)
+            result = self._gate(base, title, progress)
             return {"result": {"passed": result.passed, "message": result.message, "base": result.base, "head": result.head}, "text": result.report}
 
         return self._check("gate", work, {"runs": ["the project's tests, on the committed code"],
                                           "note": "This happens in a separate copy; your files and branch stay as they are."})
+
+    @staticmethod
+    def _base(params: Dict[str, Any]) -> str:
+        base = _text(params, "base")
+        if not base or base.startswith("-") or ".." in base:
+            raise CheckInputError("Choose the branch or commit to compare with.")
+        return base
+
+    def ship(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
+        """The gate and an X-ray of the same commits, kept as the proof for a pull request (ship.py)."""
+        from runtime.ship import Proof, proof_text
+        from verification.xray import XrayError, run_xray
+
+        base, title = self._base(params), _text(params, "title", 1000)
+
+        def work(progress: Callable[[str], None]) -> Dict[str, Any]:
+            self.proof = None
+            result = self._gate(base, title, progress)
+            xray, note = None, ""
+            changed = (self._git("diff", "--name-only", f"{result.base}..{result.head}") or "").splitlines()
+            if any(path.endswith(".py") for path in changed):
+                progress("comparing the old and the new answers")
+                try:
+                    xray, _directory = run_xray(self.workspace, f"{result.base}..{result.head}", progress=progress)
+                except XrayError as error:
+                    note = f"could not run: {error}"[:300]
+                if xray is not None and xray.status == "not_checked":
+                    xray, note = None, xray.note or "found no function that it could compare."
+            self.proof = Proof(result.head, base, result.passed, proof_text(result, base, xray, note))
+            return {"result": {"passed": result.passed, "message": result.message, "changedAnswers": len(xray.different) if xray else 0},
+                    "text": self.proof.text}
+
+        return self._check("ship", work, {"runs": ["the project's tests, on the committed code", "the changed functions, old and new, with many inputs"],
+                                          "note": "This happens in separate copies; your files and branch stay as they are."})
 
     def team(self, params: Dict[str, Any]) -> Tuple[str, Callable[[], None]]:
         """Subtasks at the same time: given ones, or planned from a goal by the model and then reviewed by it."""
