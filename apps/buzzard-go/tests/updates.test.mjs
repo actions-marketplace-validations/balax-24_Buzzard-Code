@@ -28,7 +28,7 @@ test("a new version is downloaded, then installed only when asked", async () => 
   for (const percent of [10.2, 10.9, 55]) fake.emit("download-progress", { percent });
   fake.emit("update-downloaded", { version: "2.0.0" });
   assert.deepEqual(seen, [
-    { status: "checking" }, { status: "downloading", version: "2.0.0", percent: 0 }, { status: "downloading", version: "2.0.0", percent: 10 },
+    { status: "downloading", version: "2.0.0", percent: 0 }, { status: "downloading", version: "2.0.0", percent: 10 },
     { status: "downloading", version: "2.0.0", percent: 55 }, { status: "ready", version: "2.0.0" },
   ]);
   assert.deepEqual(fake.installed, []);
@@ -45,14 +45,15 @@ test("older versions and previews are never offered, and no computer is recognis
 });
 
 test("a failure is quiet unless the user asked or a download broke", async () => {
-  const { fake, updates } = start();
+  const { fake, seen, updates } = start();
   fake.result = () => { fake.emit("error", new Error("offline")); throw new Error("offline"); };
   await updates.check(false);
   assert.equal(updates.state.status, "idle");
   await updates.check(true);
   assert.equal(updates.state.status, "failed");
-  await updates.check(false); // asked before, not this time
-  assert.equal(updates.state.status, "idle");
+  assert.deepEqual(seen, [{ status: "checking" }, { status: "failed" }]);
+  await updates.check(false); // a check in the background does not take the message away
+  assert.equal(seen.length, 2);
   fake.result = () => fake.emit("update-available", { version: "2.0.0" });
   await updates.check(false);
   fake.emit("error", new Error("sha512 checksum mismatch"));
@@ -61,6 +62,15 @@ test("a failure is quiet unless the user asked or a download broke", async () =>
   fake.result = () => fake.emit("update-not-available", {});
   await updates.check(true); // it can be tried again
   assert.equal(updates.state.status, "current");
+});
+
+test("asking during a check in the background shows its answer", async () => {
+  const { fake, seen, updates } = start();
+  await updates.check(false);
+  await updates.check(true);
+  fake.emit("update-not-available", {});
+  assert.equal(fake.checks, 1);
+  assert.deepEqual(seen, [{ status: "checking" }, { status: "current" }]);
 });
 
 test("the switch starts and stops the automatic checks", (context) => {

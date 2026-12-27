@@ -23,7 +23,8 @@ const FIRST = 10_000; // the start of the app comes first
 export class Updates {
   state: UpdateState = { status: "idle" };
   private timers: NodeJS.Timeout[] = [];
-  private asked = false; // whether the user asked for the running check, and so wants to hear about a failure
+  private running = false;
+  private asked = false; // whether the user asked for the running check, and so wants to see it and hear about a failure
   private automatic = false;
 
   /** Without an updater, as during development, the state stays "off". */
@@ -61,9 +62,12 @@ export class Updates {
 
   async check(asked: boolean): Promise<void> {
     if (!this.updater || this.state.status === "downloading" || this.state.status === "ready") return;
-    this.asked ||= asked;
-    if (this.state.status === "checking") return;
-    this.set({ status: "checking" });
+    if (asked) {
+      this.asked = true;
+      this.set({ status: "checking" });
+    }
+    if (this.running) return;
+    this.running = true;
     try {
       await this.updater.checkForUpdates();
     } catch (error) {
@@ -77,14 +81,15 @@ export class Updates {
   }
 
   private failed(error: unknown): void {
-    if (this.state.status === "failed" || this.state.status === "idle" || this.state.status === "ready") return;
+    if (!this.running) return;
+    this.running = false;
     console.warn("The update failed", error);
-    const heard = this.asked || this.state.status === "downloading";
-    this.set(heard ? { status: "failed" } : { status: "idle" }); // being offline at the start is not worth a message
+    if (this.asked || this.state.status === "downloading") this.set({ status: "failed" }); // being offline at the start is not worth a message
   }
 
   private set(state: UpdateState): void {
     if (state.status !== "checking") this.asked = false;
+    if (state.status === "current" || state.status === "ready") this.running = false;
     this.state = state;
     this.emit(state);
   }
