@@ -16,6 +16,11 @@
   <a href="https://pypi.org/project/buzzard-code/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/buzzard-code?color=8b5cf6"></a>
 </p>
 
+<p align="center">
+  <a href="https://m8ven.ai/mcp/balax-24/buzzard-code?s=readme"><img alt="M8ven Score" src="https://m8ven.ai/badge/mcp/balax-24/buzzard-code"></a>
+  <a href="https://serverdex.io/server/io-github-balax-24-buzzard-code?utm_source=badge"><img alt="Buzzard Code, listed on Serverdex" src="https://serverdex.io/brand/badge.svg" width="123" height="40"></a>
+</p>
+
 <p align="center"><img src="docs/assets/trial-run.gif" alt="A trial in the terminal: Claude Code and Codex are cleared, and Buzzard's own solution is contradicted by two tests, because it charges 7000 cents where the others charge 7200" width="860"></p>
 
 <p align="center"><sub>Three agents, one request, two different prices. Real output on the solutions the agents wrote on 25 December 2026, with the waiting shortened. <a href="#a-real-one">The story</a></sub></p>
@@ -559,12 +564,6 @@ uv run --group dev pytest
 ```
 
 The tests include end-to-end runs that drive the real loop, tools and terminal app with a scripted model, so agent behaviour can be tested independently of model quality.
-
-## Trust score
-
-[![M8ven Score](https://m8ven.ai/badge/mcp/balax-24-buzzard-code-kdftvv?v=eed5bffaa0d5b781622441be5d6b26f2)](https://m8ven.ai/mcp/balax-24-buzzard-code-kdftvv?s=readme)
-
-> **Work in progress:** this independent score was made before Buzzard had an MCP server of its own. `buzzard mcp` now provides one, with annotated tools and error results; the score has not been updated since.
 
 ## License
 

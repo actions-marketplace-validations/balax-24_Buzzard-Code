@@ -98,8 +98,8 @@ def _xray_changes(workspace: Path, arguments: Dict[str, Any]) -> str:
 
 
 _TASK = {"type": "string", "description": "What the change is for. A bug-fix task also checks that a test failed before the fix."}
-# Running tests executes project code, so those tools are not marked read-only
-_RUNS_TESTS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+# Running tests executes project code, so those tools are not marked read-only. Each tool spells out all four
+# hints, so that they can be read without running the server.
 
 TOOLS: Dict[str, McpTool] = {
     "verify_changes": McpTool(
@@ -111,7 +111,8 @@ TOOLS: Dict[str, McpTool] = {
             "base": {"type": "string", "description": "Verify the commits since this branch or commit. "
                                                       "Leave out to verify uncommitted changes."},
         }},
-        {"title": "Verify changes with the completion gate", **_RUNS_TESTS}, _verify_changes),
+        {"title": "Verify changes with the completion gate", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True,
+         "openWorldHint": False}, _verify_changes),
     "check_test_integrity": McpTool(
         "List existing tests that the current changes removed, skipped, or left with fewer assertions. Runs nothing.",
         {"type": "object", "additionalProperties": False, "properties": {
@@ -129,7 +130,8 @@ TOOLS: Dict[str, McpTool] = {
                                                            "Leave out to compare the last commit with the current files."},
             "function": {"type": "string", "description": "Examine only this function (name, or Class.method)."},
         }},
-        {"title": "X-ray a change", **_RUNS_TESTS}, _xray_changes),
+        {"title": "X-ray a change", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True,
+         "openWorldHint": False}, _xray_changes),
     "trial_branches": McpTool(
         "Judge two or more branches that solve the same task. Runs the completion gate on each, the original tests on "
         "each, and each branch's tests against the others, then returns a winner or the exact tests they disagree on.",
@@ -138,7 +140,8 @@ TOOLS: Dict[str, McpTool] = {
             "base": {"type": "string", "description": "Common starting point (default: where the branches split)."},
             "task": _TASK,
         }},
-        {"title": "Put branches on trial", **_RUNS_TESTS}, _trial_branches),
+        {"title": "Put branches on trial", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True,
+         "openWorldHint": False}, _trial_branches),
 }
 
 

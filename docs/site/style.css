@@ -34,6 +34,7 @@ nav a:not(.brand):hover{text-decoration:underline}
 .command button:hover{background:#e7dcff}
 .command button:focus-visible{outline-offset:-5px;outline-color:#5b21b6}
 .under{margin-top:14px;font-size:16px;color:#e4d9fb}
+.listed{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px}.listed a{display:inline-flex}.listed img{max-width:100%}
 
 .record{margin-top:-112px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--ink);border-radius:0 0 6px 6px;padding:28px}
 .record header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px;margin-bottom:22px}
