@@ -159,6 +159,7 @@ Everything above in a window, with a chat for Buzzard's own agent. **[Download t
 - **Trials, parallel teams and the gate** each have a screen. **Chat** has saved and searchable chats, editing and retrying, pictures and files, `/` commands and `@` mentions.
 - **Your instructions** for all projects and for this one, reply style and language, permission rules, limits per task, MCP servers, and statistics that stay on your computer.
 - A **console** runs every other `buzzard` command.
+- It **updates itself** from this repository's releases (from 1.8.0 on). You can switch that off in Settings.
 
 It is not signed yet, so Windows warns about an unknown publisher: choose *More info*, then *Run anyway*. You need Git, and Python with pytest for Python projects. Its source is in [`apps/buzzard-go`](apps/buzzard-go/README.md).
 
