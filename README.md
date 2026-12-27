@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://m8ven.ai/mcp/balax-24/buzzard-code?s=readme"><img alt="M8ven Score" src="https://m8ven.ai/badge/mcp/balax-24/buzzard-code"></a>
+  <a href="https://serverdex.io/server/io-github-balax-24-buzzard-code?utm_source=report-badge"><img src="https://serverdex.io/server/io-github-balax-24-buzzard-code/report-badge.svg" alt="Buzzard Code, Serverdex Report Card" height="22"></a>
   <a href="https://serverdex.io/server/io-github-balax-24-buzzard-code?utm_source=badge"><img alt="Buzzard Code, listed on Serverdex" src="https://serverdex.io/brand/badge.svg" width="123" height="40"></a>
 </p>
 
