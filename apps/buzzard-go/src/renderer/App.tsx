@@ -14,6 +14,7 @@ import { SidePanel } from "./components/SidePanel";
 import { StatsView } from "./components/StatsView";
 import { TeamView } from "./components/TeamView";
 import { TrialView } from "./components/TrialView";
+import { UpdateButton } from "./components/Update";
 import { Welcome } from "./components/Welcome";
 import { XrayView } from "./components/XrayView";
 import { getPrefs } from "./prefs";
@@ -99,6 +100,7 @@ export const App: React.FC = () => {
           </button>
         ))}
         <ChatList buzzard={buzzard} active={screen === "chat"} onOpen={() => setScreen("chat")} />
+        <UpdateButton busy={busy} />
         <button className="row" aria-current={screen === "settings" ? "page" : undefined} onClick={() => setScreen("settings")} title="Ctrl+,"><Gear size={16} aria-hidden /> Settings</button>
         <button className="row project" onClick={() => void choose()} disabled={busy} title={`${state.engine.workspace}\nOpen another project`}>
           <FolderOpen size={16} aria-hidden /><span className="cut">{folder}</span><small className="cut">{state.project?.branch}</small>

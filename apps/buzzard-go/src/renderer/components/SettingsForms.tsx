@@ -35,6 +35,7 @@ export const General: Part = () => {
       <Choice id="evidence" label="Show the evidence report" value={prefs.evidence} onChange={(evidence) => set({ evidence })} options={[["failed", "Open when something needs your attention"], ["always", "Always open"]]} />
       <Switch label="Notify me" help="When Buzzard is done or needs an answer, and this window is in the background" checked={prefs.notify} onChange={(notify) => set({ notify })} />
       <Switch label="Open the last project at the start" checked={prefs.reopen} onChange={(reopen) => set({ reopen })} />
+      <Switch label="Update automatically" help="Asks GitHub for a new version at the start and every 6 hours, and downloads it. Nothing about you or your projects is sent" checked={prefs.autoUpdate} onChange={(autoUpdate) => set({ autoUpdate })} />
     </>
   );
 };

@@ -30,6 +30,8 @@ Users need Git. X-rays and tests of Python projects also need the project's Pyth
 - **Window:** on Windows the app draws its own title bar (`.bar`), under the system's three buttons; `appearance.ts` keeps the window's place and theme.
 - **Icons:** `resources/`, drawn by `resources/build_icons.py`. The taskbar finds them through the app's id, which must be the same in `package.json` and `main.ts`.
 
+- **Updates:** `updates.ts` asks this project's GitHub releases for a newer version at the start and every 6 hours, downloads it, and installs it on a restart. It can be switched off in Settings. A release must contain the installer, its `.blockmap` and `latest.yml`; a file that does not match the SHA-512 in `latest.yml` is refused.
+
 ## Development
 
 ```bash
@@ -42,7 +44,7 @@ npm test           # builds, then tests the state and the engine connection
 
 ```bash
 npm run engine     # packaging/build_app_engine.py: the engine, from a fresh environment
-npm run dist       # release/Buzzard-Go-Setup-<version>.exe
+npm run dist       # release/Buzzard-Go-Setup.exe, its .blockmap and latest.yml
 ```
 
 `BUZZARD_GO_TEST=1` draws the window off the screen, for driving the app with `--remote-debugging-port`. Use it with the packaged program: `electron.exe` puts Electron's own icon in docks and taskbars.

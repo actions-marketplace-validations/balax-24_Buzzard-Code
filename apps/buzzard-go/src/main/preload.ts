@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webFrame } from "electron";
-import type { BuzzardApi, EngineEvent } from "../shared/types";
+import type { BuzzardApi, EngineEvent, UpdateState } from "../shared/types";
 
 const api: BuzzardApi = {
   open: (workspace) => ipcRenderer.invoke("project:open", workspace),
@@ -26,6 +26,15 @@ const api: BuzzardApi = {
   exportChat: (text) => ipcRenderer.invoke("chat:export", text),
   runCommand: (line) => ipcRenderer.invoke("console:run", line),
   stopCommand: () => ipcRenderer.invoke("console:stop"),
+  updateState: () => ipcRenderer.invoke("update:state"),
+  onUpdate: (callback) => {
+    const listener = (_event: IpcRendererEvent, state: UpdateState) => callback(state);
+    ipcRenderer.on("update:changed", listener);
+    return () => ipcRenderer.removeListener("update:changed", listener);
+  },
+  setAutoUpdate: (on) => void ipcRenderer.invoke("update:automatic", on),
+  checkUpdate: () => ipcRenderer.invoke("update:check"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
 };
 
 contextBridge.exposeInMainWorld("buzzard", api);

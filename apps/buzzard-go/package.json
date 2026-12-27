@@ -1,6 +1,6 @@
 {
   "name": "buzzard-go",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Buzzard Go: X-ray code changes and put coding agents on trial, in a desktop app",
   "main": "dist/main/main.js",
   "scripts": {
@@ -62,7 +62,12 @@
       "perMachine": false,
       "installerSidebar": "resources/installerSidebar.bmp",
       "uninstallerSidebar": "resources/installerSidebar.bmp",
-      "artifactName": "Buzzard-Go-Setup-${version}.${ext}"
+      "artifactName": "Buzzard-Go-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "balax-24",
+      "repo": "Buzzard-Code"
     },
     "asar": true,
     "extraResources": [
@@ -88,5 +93,8 @@
       "enableNodeCliInspectArguments": false,
       "onlyLoadAppFromAsar": true
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

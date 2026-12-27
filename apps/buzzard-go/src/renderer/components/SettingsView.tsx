@@ -1,3 +1,4 @@
+import { UpdateStatus } from "./Update";
 import React, { useCallback, useEffect, useState } from "react";
 import { DoctorReport, ModelSource, Status, ToolInfo } from "../../shared/types";
 import { COMMANDS, Shell } from "../commands";
@@ -201,6 +202,7 @@ const DEVELOPER = {
 const About: Part = ({ shell }) => (
   <>
     <p>Buzzard Go {__APP_VERSION__}. The model proposes. Code decides.</p>
+    <UpdateStatus busy={shell.buzzard.state.working !== null} />
     <section className="developer" aria-label="Developer">
       <small>Developed by</small><strong>{DEVELOPER.name}</strong><p className="soft">{DEVELOPER.work}</p>
         <div className="line">{DEVELOPER.links.map(([name, url]) => <button key={name} onClick={() => void window.buzzard.openHelp(url)}>{name}</button>)}</div>

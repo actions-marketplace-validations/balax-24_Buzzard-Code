@@ -177,3 +177,5 @@ dialog[open]{animation:rise .14s ease-out}@keyframes rise{from{opacity:0;transla
 .brand{height:46px;margin:-12px -8px 8px;padding:0 10px 0 82px;flex:none}
 .sheet details[open]>summary,.page details[open]>summary{margin-bottom:12px}.sheet details[open]>summary::before,.page details[open]>summary::before{translate:0 -2px}
 .list>.question{margin-bottom:8px}
+.row.update{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));font-weight:500;margin-bottom:4px}.row.update>svg{color:var(--accent)}
+.welcome .update{width:auto;margin-top:6px}

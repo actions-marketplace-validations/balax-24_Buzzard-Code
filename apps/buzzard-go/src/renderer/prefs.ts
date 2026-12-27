@@ -8,8 +8,9 @@ export interface Prefs {
   notify: boolean;
   reopen: boolean;
   evidence: "failed" | "always";
+  autoUpdate: boolean;
 }
-const DEFAULTS: Prefs = { theme: "dark", size: "normal", sendWith: "enter", notify: true, reopen: false, evidence: "failed" };
+const DEFAULTS: Prefs = { theme: "dark", size: "normal", sendWith: "enter", notify: true, reopen: false, evidence: "failed", autoUpdate: true };
 const listeners = new Set<() => void>();
 
 function read(): Prefs {
@@ -24,6 +25,7 @@ let current = typeof localStorage === "undefined" ? DEFAULTS : read(); // tests 
 export function applyPrefs(): void {
   document.documentElement.dataset.theme = current.theme;
   window.buzzard.setLook(current.theme, { small: 0.9, normal: 1, large: 1.15 }[current.size] ?? 1);
+  window.buzzard.setAutoUpdate(current.autoUpdate);
 }
 export const getPrefs = (): Prefs => current;
 export function setPrefs(change: Partial<Prefs>): void {

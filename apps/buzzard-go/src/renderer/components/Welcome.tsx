@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Folder, FolderOpen } from "lucide-react";
 import { AppIcon } from "./BuzzardMark";
+import { UpdateButton } from "./Update";
 
 interface Props {
   opening: boolean;
@@ -21,6 +22,7 @@ export const Welcome: React.FC<Props> = ({ opening, problem, onOpen, onChoose })
       <p className="soft">A coding agent that has to prove its work, and a judge for all the others.</p>
       {problem && <p className="problem" role="alert">{problem}</p>}
       <button className="primary" onClick={() => void onChoose()} disabled={opening}><FolderOpen size={16} aria-hidden /> {opening ? "Opening…" : "Open a project"}</button>
+      <UpdateButton busy={opening} />
       {recent.length > 0 && (
         <section>
           <h2>Recent</h2>

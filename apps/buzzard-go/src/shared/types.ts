@@ -332,6 +332,11 @@ export type WindowMethod = (typeof WINDOW_METHODS)[number];
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
+export type UpdateState =
+  | { status: "off" | "idle" | "checking" | "current" | "failed" }
+  | { status: "downloading"; version: string; percent: number }
+  | { status: "ready"; version: string };
+
 export interface BuzzardApi {
   open: (workspace: string) => Promise<Reply<EngineInfo>>;
   request: <T>(method: WindowMethod, params?: Record<string, unknown>) => Promise<Reply<T>>;
@@ -350,6 +355,11 @@ export interface BuzzardApi {
   exportChat: (text: string) => Promise<Reply<string | null>>;
   runCommand: (line: string) => Promise<Reply<null>>;
   stopCommand: () => Promise<void>;
+  updateState: () => Promise<UpdateState>;
+  onUpdate: (callback: (state: UpdateState) => void) => () => void;
+  setAutoUpdate: (on: boolean) => void;
+  checkUpdate: () => Promise<void>;
+  installUpdate: () => Promise<Reply<null>>;
 }
 
 declare global {

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
 import { execFile, spawn } from "child_process";
+import { autoUpdater } from "electron-updater";
 import * as fs from "fs";
 import * as path from "path";
 import { EngineEvent, ImportSource, Reply, Status, WINDOW_METHODS } from "../shared/types";
@@ -7,6 +8,7 @@ import { BAR_HEIGHT, colours, isTheme, MIN_HEIGHT, MIN_WIDTH, reachable, readWin
 import { addAttachment, attachFile } from "./attachments";
 import { CommandRunner } from "./console";
 import { Engine, findEngine } from "./engine";
+import { Updates } from "./updates";
 
 const MAX_RECENT = 8;
 const IMPORT_SOURCES: ImportSource[] = ["claude", "codex", "antigravity", "chatgpt"];
@@ -178,6 +180,22 @@ ipcMain.handle("console:run", (_event, line: unknown) =>
     return null;
   }));
 ipcMain.handle("console:stop", () => runner.stop());
+
+// --- updates ------------------------------------------------------------------------------------
+
+const updates = new Updates(app.isPackaged && process.platform === "win32" ? autoUpdater : null, (state) => window?.webContents.send("update:changed", state));
+ipcMain.handle("update:state", () => updates.state);
+ipcMain.handle("update:automatic", (_event, on: unknown) => updates.setAutomatic(on === true));
+ipcMain.handle("update:check", () => updates.check(true));
+ipcMain.handle("update:install", () =>
+  reply(async () => {
+    if (updates.state.status !== "ready") throw new Error("There is no downloaded update.");
+    runner.stop();
+    await engine.close(); // the installer replaces the engine's files
+    closing = true;
+    updates.install();
+    return null;
+  }));
 
 // --- window -------------------------------------------------------------------------------------
 
