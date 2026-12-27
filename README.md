@@ -156,6 +156,8 @@ Everything above in a window, with a chat for Buzzard's own agent. **[Download t
 <p align="center"><img src="docs/assets/app-xray.png" alt="Buzzard Go after an X-ray: the chosen answer became a failing test, with a button to have Buzzard fix it" width="860"></p>
 
 - **Which answer is right?** When an X-ray finds a difference, you choose. The choice becomes a test, and a wrong answer in the code becomes a task for the agent.
+- **Ship** commits exactly the files you choose, checks the commits, and opens the pull request with the proof attached: the tests that ran, and the answers that changed. A proof for older commits is refused, and a push is never forced.
+- **Preview** shows the website you are building beside the chat. Say what should change, and a picture of the page goes along. Its errors can go to the agent with one click.
 - **Trials, parallel teams and the gate** each have a screen. **Chat** has saved and searchable chats, editing and retrying, pictures and files, `/` commands and `@` mentions.
 - **Your instructions** for all projects and for this one, reply style and language, permission rules, limits per task, MCP servers, and statistics that stay on your computer.
 - A **console** runs every other `buzzard` command.
