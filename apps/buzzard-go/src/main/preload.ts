@@ -17,7 +17,10 @@ const api: BuzzardApi = {
   openSettingsFile: (id) => ipcRenderer.invoke("settings:open", id),
   openInEditor: (file) => ipcRenderer.invoke("file:open", file),
   openHelp: (url) => ipcRenderer.invoke("help:open", url),
-  setZoom: (factor) => webFrame.setZoomFactor(Math.min(Math.max(factor, 0.75), 1.5)),
+  setLook: (theme, zoom) => {
+    webFrame.setZoomFactor(Math.min(Math.max(zoom, 0.75), 1.5));
+    void ipcRenderer.invoke("window:look", theme, zoom);
+  },
   attach: (name, data) => ipcRenderer.invoke("attach:add", name, data),
   chooseAttachments: () => ipcRenderer.invoke("attach:choose"),
   exportChat: (text) => ipcRenderer.invoke("chat:export", text),

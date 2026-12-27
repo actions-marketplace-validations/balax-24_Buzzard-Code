@@ -344,7 +344,7 @@ export interface BuzzardApi {
   openSettingsFile: (id: string) => Promise<Reply<null>>;
   openInEditor: (file: string) => Promise<Reply<null>>;
   openHelp: (url: string) => Promise<void>;
-  setZoom: (factor: number) => void;
+  setLook(theme: "dark" | "light" | "system", zoom: number): void;
   attach: (name: string, data: ArrayBuffer) => Promise<Reply<Attachment>>;
   chooseAttachments: () => Promise<Reply<Attachment[]>>;
   exportChat: (text: string) => Promise<Reply<string | null>>;

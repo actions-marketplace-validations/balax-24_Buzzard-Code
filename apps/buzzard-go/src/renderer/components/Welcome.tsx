@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { FolderOpen } from "lucide-react";
-import { BuzzardMark } from "./BuzzardMark";
+import { Folder, FolderOpen } from "lucide-react";
+import { AppIcon } from "./BuzzardMark";
 
 interface Props {
   opening: boolean;
@@ -15,7 +15,8 @@ export const Welcome: React.FC<Props> = ({ opening, problem, onOpen, onChoose })
   useEffect(() => void window.buzzard.recentProjects().then(setRecent), []);
   return (
     <main className="welcome">
-      <BuzzardMark size={52} />
+      <div className="dragbar" />
+      <AppIcon size={76} />
       <h1>Buzzard Go</h1>
       <p className="soft">A coding agent that has to prove its work, and a judge for all the others.</p>
       {problem && <p className="problem" role="alert">{problem}</p>}
@@ -24,11 +25,12 @@ export const Welcome: React.FC<Props> = ({ opening, problem, onOpen, onChoose })
         <section>
           <h2>Recent</h2>
           {recent.map((folder) => (
-            <button key={folder} className="row" onClick={() => void onOpen(folder)} disabled={opening}><strong>{nameOf(folder)}</strong><small className="cut">{folder}</small></button>
+            <button key={folder} className="row" onClick={() => void onOpen(folder)} disabled={opening}><Folder size={16} aria-hidden /><strong>{nameOf(folder)}</strong><small className="cut">{folder}</small></button>
           ))}
         </section>
       )}
       <button className="link credit" onClick={() => void window.buzzard.openHelp("https://balaharish.is-a.dev")}>Developed by Balaharish Saravanan</button>
+      <small>Version {__APP_VERSION__}</small>
     </main>
   );
 };

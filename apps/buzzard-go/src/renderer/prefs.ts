@@ -23,7 +23,7 @@ let current = typeof localStorage === "undefined" ? DEFAULTS : read(); // tests 
 
 export function applyPrefs(): void {
   document.documentElement.dataset.theme = current.theme;
-  window.buzzard.setZoom({ small: 0.9, normal: 1, large: 1.15 }[current.size] ?? 1);
+  window.buzzard.setLook(current.theme, { small: 0.9, normal: 1, large: 1.15 }[current.size] ?? 1);
 }
 export const getPrefs = (): Prefs => current;
 export function setPrefs(change: Partial<Prefs>): void {

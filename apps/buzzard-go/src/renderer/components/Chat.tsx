@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, History, Pencil, RotateCcw, ScanLine, ShieldCheck } from "lucide-react";
+import { ChevronRight, History, Import, Pencil, RotateCcw, Scale, ScanLine, SearchCheck, ShieldCheck } from "lucide-react";
 import { Shell } from "../commands";
 import { Buzzard, Message } from "../useBuzzard";
 import { Composer } from "./Composer";
@@ -115,11 +115,11 @@ export const Chat: React.FC<{ shell: Shell; modelMenu: boolean; setModelMenu: (o
           <p className="hint">Chat needs a model. <button className="link" onClick={() => show("settings", "models")}>Choose one</button> X-ray, Trial and Gate work without it.</p>
         )}
         <div className="ideas">
-          <button onClick={() => show("xray")}><strong>X-ray my changes</strong><small>{changed ? `See which answers ${changed} changed file${changed === 1 ? "" : "s"} alter${changed === 1 ? "s" : ""}` : "See which answers a change alters"}</small></button>
-          <button onClick={() => show("trial")}><strong>Put agents on trial</strong><small>Same task, several agents, and their tests judge</small></button>
-          <button onClick={() => void buzzard.send("Review the uncommitted git diff of this repository for bugs and risks. Do not change any files.")}><strong>Review my changes</strong><small>Bugs and risks before you commit</small></button>
-          {last ? <button onClick={() => void buzzard.resume(last)}><strong>Continue where you stopped</strong><small className="cut">{last.goal}</small></button>
-            : <button onClick={() => shell.importSession()}><strong>Continue another agent's session</strong><small>Claude Code, Codex, Antigravity or ChatGPT</small></button>}
+          <button onClick={() => show("xray")}><ScanLine size={17} aria-hidden /><strong>X-ray my changes</strong><small>{changed ? `See which answers ${changed} changed file${changed === 1 ? "" : "s"} alter${changed === 1 ? "s" : ""}` : "See which answers a change alters"}</small></button>
+          <button onClick={() => show("trial")}><Scale size={17} aria-hidden /><strong>Put agents on trial</strong><small>Same task, several agents, and their tests judge</small></button>
+          <button onClick={() => void buzzard.send("Review the uncommitted git diff of this repository for bugs and risks. Do not change any files.")}><SearchCheck size={17} aria-hidden /><strong>Review my changes</strong><small>Bugs and risks before you commit</small></button>
+          {last ? <button onClick={() => void buzzard.resume(last)}><History size={17} aria-hidden /><strong>Continue where you stopped</strong><small className="cut">{last.goal}</small></button>
+            : <button onClick={() => shell.importSession()}><Import size={17} aria-hidden /><strong>Continue another agent's session</strong><small>Claude Code, Codex, Antigravity or ChatGPT</small></button>}
         </div>
       </section>
     );

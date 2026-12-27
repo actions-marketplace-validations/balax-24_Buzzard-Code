@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
 import { execFile, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { EngineEvent, ImportSource, Reply, Status, WINDOW_METHODS } from "../shared/types";
+import { BAR_HEIGHT, colours, isTheme, MIN_HEIGHT, MIN_WIDTH, reachable, readWindow, SavedWindow, writeWindow } from "./appearance";
 import { addAttachment, attachFile } from "./attachments";
 import { CommandRunner } from "./console";
 import { Engine, findEngine } from "./engine";
@@ -10,6 +11,9 @@ import { Engine, findEngine } from "./engine";
 const MAX_RECENT = 8;
 const IMPORT_SOURCES: ImportSource[] = ["claude", "codex", "antigravity", "chatgpt"];
 const REPOSITORY = path.resolve(__dirname, "../../../..");
+
+const APP_ID = "com.buzzard.go"; // the appId in package.json: Windows finds the shortcut, its icon and its name by it
+const testing = Boolean(process.env.BUZZARD_GO_TEST);
 
 let window: BrowserWindow | null = null;
 let workspace = "";
@@ -177,23 +181,71 @@ ipcMain.handle("console:stop", () => runner.stop());
 
 // --- window -------------------------------------------------------------------------------------
 
+const windowFile = () => path.join(app.getPath("userData"), "window.json");
+let look: SavedWindow = { maximized: false, theme: "dark" };
+let zoom = 1;
+
+/** On Windows the app draws its own title bar; the system adds only the three buttons, in the app's colours. */
+const ownBar = process.platform === "win32";
+const overlay = () => ({ ...colours(nativeTheme.shouldUseDarkColors), height: Math.round(BAR_HEIGHT * zoom) - 1 });
+function paint(): void {
+  if (!window) return;
+  window.setBackgroundColor(colours(nativeTheme.shouldUseDarkColors).color);
+  if (ownBar) window.setTitleBarOverlay(overlay());
+}
+nativeTheme.on("updated", paint);
+
+ipcMain.handle("window:look", (_event, theme: unknown, factor: unknown) => {
+  if (!isTheme(theme) || typeof factor !== "number" || !(factor >= 0.75 && factor <= 1.5)) return;
+  look = { ...look, theme };
+  zoom = factor;
+  nativeTheme.themeSource = theme;
+  paint();
+});
+
+/** The usual menu of a right click: spelling, and cut, copy and paste. */
+function showMenu(params: Electron.ContextMenuParams): void {
+  const { editFlags: can, isEditable, misspelledWord, dictionarySuggestions, selectionText } = params;
+  const items: MenuItemConstructorOptions[] = [];
+  if (isEditable && misspelledWord) {
+    for (const word of dictionarySuggestions.slice(0, 4)) items.push({ label: word, click: () => window?.webContents.replaceMisspelling(word) });
+    if (items.length) items.push({ type: "separator" });
+  }
+  if (isEditable) items.push({ role: "undo", enabled: can.canUndo }, { role: "redo", enabled: can.canRedo }, { type: "separator" }, { role: "cut", enabled: can.canCut });
+  if (isEditable || selectionText.trim()) items.push({ role: "copy", enabled: can.canCopy });
+  if (isEditable) items.push({ role: "paste", enabled: can.canPaste }, { type: "separator" }, { role: "selectAll", enabled: can.canSelectAll });
+  if (items.length && window) Menu.buildFromTemplate(items).popup({ window });
+}
+
 function createWindow(): void {
+  look = readWindow(windowFile());
+  nativeTheme.themeSource = look.theme;
+  const place = reachable(look.bounds, screen.getAllDisplays().map((display) => display.workArea));
   window = new BrowserWindow({
     width: 1360,
     height: 880,
-    minWidth: 900,
-    minHeight: 600,
+    ...place,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     show: false,
+    skipTaskbar: testing,
     title: "Buzzard Go",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111113" : "#ffffff",
+    icon: app.isPackaged ? undefined : path.join(REPOSITORY, "apps/buzzard-go/resources/icon.ico"), // the packaged program contains it
+    backgroundColor: colours(nativeTheme.shouldUseDarkColors).color,
+    ...(ownBar ? { titleBarStyle: "hidden" as const, titleBarOverlay: overlay() } : {}),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   window.once("ready-to-show", () => {
-    if (process.env.BUZZARD_GO_TEST) { // drawn, but off the screen and without taking the focus
+    if (testing) { // drawn, but off the screen and without taking the focus
       window?.setPosition(-4000, 0);
       window?.showInactive();
-    } else window?.show();
+    } else if (look.maximized) window?.maximize();
+    else window?.show();
   });
+  window.on("close", () => {
+    if (window && !testing) writeWindow(windowFile(), { ...look, bounds: window.getNormalBounds(), maximized: window.isMaximized() });
+  });
+  window.webContents.on("context-menu", (_event, params) => showMenu(params));
   window.on("focus", () => window?.flashFrame(false));
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
@@ -203,6 +255,7 @@ function createWindow(): void {
   void window.loadFile(path.join(__dirname, "../renderer/index.html"));
 }
 
+app.setAppUserModelId(APP_ID);
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

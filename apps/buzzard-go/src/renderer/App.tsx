@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChartColumn, FolderOpen, GitCompare, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
 import { Shell } from "./commands";
 import { ApprovalModal } from "./components/ApprovalModal";
-import { BuzzardMark } from "./components/BuzzardMark";
+import { AppIcon } from "./components/BuzzardMark";
 import { Chat } from "./components/Chat";
 import { ChatList } from "./components/ChatList";
 import { ConsolePanel } from "./components/ConsolePanel";
@@ -90,7 +90,7 @@ export const App: React.FC = () => {
   return (
     <div className="app">
       <nav className="side" aria-label="Main">
-        <div className="brand"><BuzzardMark size={22} /> Buzzard Go</div>
+        <div className="brand"><AppIcon size={24} /> Buzzard Go</div>
         <button className="row strong" onClick={newChat} disabled={busy} title="Ctrl+N"><Plus size={16} aria-hidden /> New chat</button>
         <button className="row" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={16} aria-hidden /> Search</button>
         {CHECKS.map(({ id, label, icon: Icon }) => (

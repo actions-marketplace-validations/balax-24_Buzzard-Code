@@ -1,6 +1,6 @@
 {
   "name": "buzzard-go",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Buzzard Go: X-ray code changes and put coding agents on trial, in a desktop app",
   "main": "dist/main/main.js",
   "scripts": {
@@ -39,7 +39,8 @@
     "appId": "com.buzzard.go",
     "productName": "Buzzard Go",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "resources"
     },
     "files": [
       "dist/main/**",
@@ -51,7 +52,7 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.ico"
+      "icon": "resources/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -59,6 +60,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "perMachine": false,
+      "installerSidebar": "resources/installerSidebar.bmp",
+      "uninstallerSidebar": "resources/installerSidebar.bmp",
       "artifactName": "Buzzard-Go-Setup-${version}.${ext}"
     },
     "asar": true,

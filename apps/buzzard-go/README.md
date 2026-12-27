@@ -25,7 +25,10 @@ Users need Git. X-rays and tests of Python projects also need the project's Pyth
 - `src/renderer/` (React): `useBuzzard.ts` holds the whole state in one reducer; the screens are in `components/`.
 - **Approvals** are asked and enforced by the engine. The window only shows the question.
 - The window runs in Electron's sandbox, loads nothing from the network, and cannot open other pages.
-- **Look:** a quiet workspace, dark by default. Colours are variables at the top of `styles/index.css`; the accent marks focus, links and work in progress, and green, red and amber only mean passed, failed and undecided.
+- **Look:** a quiet workspace, dark by default. Colours are variables at the top of `styles/index.css`; violet marks the main action, focus, links and work in progress, and green, red and amber only mean passed, failed and undecided.
+
+- **Window:** on Windows the app draws its own title bar (`.bar`), under the system's three buttons; `appearance.ts` keeps the window's place and theme.
+- **Icons:** `resources/`, drawn by `resources/build_icons.py`. The taskbar finds them through the app's id, which must be the same in `package.json` and `main.ts`.
 
 ## Development
 
@@ -42,6 +45,6 @@ npm run engine     # packaging/build_app_engine.py: the engine, from a fresh env
 npm run dist       # release/Buzzard-Go-Setup-<version>.exe
 ```
 
-`BUZZARD_GO_TEST=1` draws the window off the screen, for driving the app with `--remote-debugging-port`.
+`BUZZARD_GO_TEST=1` draws the window off the screen, for driving the app with `--remote-debugging-port`. Use it with the packaged program: `electron.exe` puts Electron's own icon in docks and taskbars.
 
 The installer is not signed, so Windows shows "Windows protected your PC" until a certificate is bought.

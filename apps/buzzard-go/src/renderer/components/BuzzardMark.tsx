@@ -9,3 +9,8 @@ export const BuzzardMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
     <path d="M304 266 338 238 352 248 348 260 334 264 308 296 294 308Z" />
   </svg>
 );
+
+/** The app's icon, as on the taskbar. */
+export const AppIcon: React.FC<{ size: number }> = ({ size }) => (
+  <span className="appicon" aria-hidden="true" style={{ width: size, height: size }}><BuzzardMark size={size * 0.72} /></span>
+);
