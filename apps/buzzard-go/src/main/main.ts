@@ -8,6 +8,7 @@ import { BAR_HEIGHT, colours, isTheme, MIN_HEIGHT, MIN_WIDTH, reachable, readWin
 import { addAttachment, attachFile } from "./attachments";
 import { CommandRunner } from "./console";
 import { Engine, findEngine } from "./engine";
+import { Preview } from "./previewPage";
 import { Updates } from "./updates";
 
 const MAX_RECENT = 8;
@@ -69,6 +70,7 @@ async function reply<T>(work: () => Promise<T>): Promise<Reply<T>> {
 ipcMain.handle("project:open", (_event, folder: unknown) =>
   reply(async () => {
     if (typeof folder !== "string" || !path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Error("This folder does not exist any more.");
+    await preview.stop();
     const info = await engine.open(folder);
     workspace = info.workspace;
     remember(folder);
@@ -190,6 +192,37 @@ ipcMain.handle("console:run", (_event, line: unknown) =>
   }));
 ipcMain.handle("console:stop", () => runner.stop());
 
+// --- preview ------------------------------------------------------------------------------------
+
+const preview = new Preview(() => window, () => path.join(app.getPath("userData"), "preview-commands.json"), (state) => window?.webContents.send("preview:changed", state));
+const inProject = (): string => {
+  if (!workspace) throw new Error("Open a project first.");
+  return workspace;
+};
+ipcMain.handle("preview:source", () => reply(async () => preview.source(inProject())));
+ipcMain.handle("preview:state", () => preview.state);
+ipcMain.handle("preview:start", (_event, kind: unknown, value: unknown) =>
+  reply(async () => {
+    if ((kind !== "command" && kind !== "folder" && kind !== "address") || typeof value !== "string") throw new Error("Choose what to show.");
+    await preview.start(inProject(), kind, value);
+    return null;
+  }));
+ipcMain.handle("preview:stop", () => preview.stop());
+ipcMain.on("preview:place", (_event, where: unknown) => {
+  const box = where as { x: number; y: number; width: number; height: number } | null;
+  if (!box) return preview.place(null);
+  const [x, y, width, height] = [box.x, box.y, box.width, box.height].map((value) => Math.round(Number(value) * zoom));
+  if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) preview.place({ x, y, width, height });
+});
+ipcMain.handle("preview:go", (_event, where: unknown) =>
+  reply(async () => {
+    if (typeof where !== "string" || where.length > 2000) throw new Error("Enter an address.");
+    await preview.go(where);
+    return null;
+  }));
+ipcMain.handle("preview:outside", (_event, link: unknown) => preview.outside(link === true));
+ipcMain.handle("preview:picture", () => reply(async () => addAttachment(inProject(), "page.png", await preview.picture())));
+
 // --- updates ------------------------------------------------------------------------------------
 
 const updates = new Updates(app.isPackaged && process.platform === "win32" ? autoUpdater : null, (state) => window?.webContents.send("update:changed", state));
@@ -200,7 +233,7 @@ ipcMain.handle("update:install", () =>
   reply(async () => {
     if (updates.state.status !== "ready") throw new Error("There is no downloaded update.");
     runner.stop();
-    await engine.close(); // the installer replaces the engine's files
+    await Promise.all([preview.stop(), engine.close()]); // the installer replaces the engine's files
     closing = true;
     updates.install();
     return null;
@@ -273,6 +306,7 @@ function createWindow(): void {
     if (window && !testing) writeWindow(windowFile(), { ...look, bounds: window.getNormalBounds(), maximized: window.isMaximized() });
   });
   window.webContents.on("context-menu", (_event, params) => showMenu(params));
+  window.webContents.on("did-start-navigation", () => preview.place(null)); // a reload: the panel places it again
   window.on("focus", () => window?.flashFrame(false));
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
@@ -300,6 +334,6 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault(); // the engine removes its temporary copies of the project first
     closing = true;
     runner.stop();
-    void engine.close().finally(() => app.quit());
+    void Promise.all([preview.stop(), engine.close()]).finally(() => app.quit());
   });
 }

@@ -182,3 +182,7 @@ dialog[open]{animation:rise .14s ease-out}@keyframes rise{from{opacity:0;transla
 .stage{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px 18px}.stage>*+*,.stage form>*+*{margin-top:12px}.stage h2{font-size:15px}.stage input:not([type=checkbox]),.stage textarea{background-color:var(--bg)}
 .picks{max-height:260px;overflow-y:auto}.picks li{padding:6px 0}.picks li:last-child{border-bottom:0}.picks small{margin-left:auto}.stage .block{background:var(--bg);margin-top:4px}
 .ship .block .markdown>ul{list-style:none;padding:0}
+.preview{width:min(56%,980px)}.preview>header .grow{flex:1;min-width:60px}.preview>header input{min-height:30px;padding:3px 10px;font:12.5px var(--mono)}.preview>header strong{font-weight:500;padding-left:8px}.preview .content{padding:18px}.preview .content>*+*{margin-top:14px}
+.frame{flex:1;min-height:0;display:flex;justify-content:center;background:var(--side)}.stand{width:100%;height:100%;background:var(--bg)}.stand[data-phone=true]{width:390px;border-inline:1px solid var(--line)}
+.strip{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;font-size:13px;flex:none}.strip>span{flex:1;min-width:0}.strip .ghost{color:inherit;flex:none}
+.wish{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--line);flex:none}.icon[aria-pressed=true]{color:var(--accent)!important}

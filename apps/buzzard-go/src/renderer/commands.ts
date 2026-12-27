@@ -4,7 +4,7 @@ import type { Buzzard, Screen } from "./useBuzzard.ts";
 export interface Shell {
   buzzard: Buzzard;
   show: (screen: Screen, tab?: string) => void;
-  panel: (tab: "changes" | "commits") => void;
+  panel: (tab: "changes" | "commits" | "preview") => void;
   toggleConsole: () => void;
   chooseModel: () => void;
   importSession: () => void;
@@ -60,6 +60,7 @@ export const COMMANDS: Command[] = [
   { name: "gate", help: "Check your commits like a pull request", run: ({ show }) => show("gate") },
   { name: "commit", help: "Commit your changes", run: ({ show }) => show("ship") },
   { name: "pr", help: "Open a pull request, with proof", run: ({ show }) => show("ship") },
+  { name: "preview", help: "See the website you are building", run: ({ panel }) => panel("preview") },
   { name: "review", help: "Review the uncommitted changes", run: ({ buzzard }) => void buzzard.send(REVIEW) },
   { name: "test", help: "Run the tests and report", run: ({ buzzard }) => void buzzard.send(TEST) },
   { name: "diff", help: "Show the uncommitted changes", run: ({ panel }) => panel("changes") },

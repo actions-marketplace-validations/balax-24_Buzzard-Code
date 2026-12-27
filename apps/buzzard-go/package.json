@@ -1,6 +1,6 @@
 {
   "name": "buzzard-go",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Buzzard Go: X-ray code changes and put coding agents on trial, in a desktop app",
   "main": "dist/main/main.js",
   "scripts": {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webFrame } from "electron";
-import type { BuzzardApi, EngineEvent, UpdateState } from "../shared/types";
+import type { BuzzardApi, EngineEvent, PreviewState, UpdateState } from "../shared/types";
 
 const api: BuzzardApi = {
   open: (workspace) => ipcRenderer.invoke("project:open", workspace),
@@ -26,6 +26,19 @@ const api: BuzzardApi = {
   exportChat: (text) => ipcRenderer.invoke("chat:export", text),
   runCommand: (line) => ipcRenderer.invoke("console:run", line),
   stopCommand: () => ipcRenderer.invoke("console:stop"),
+  previewSource: () => ipcRenderer.invoke("preview:source"),
+  previewState: () => ipcRenderer.invoke("preview:state"),
+  onPreview: (callback) => {
+    const listener = (_event: IpcRendererEvent, state: PreviewState) => callback(state);
+    ipcRenderer.on("preview:changed", listener);
+    return () => ipcRenderer.removeListener("preview:changed", listener);
+  },
+  startPreview: (kind, value) => ipcRenderer.invoke("preview:start", kind, value),
+  stopPreview: () => ipcRenderer.invoke("preview:stop"),
+  placePreview: (where) => ipcRenderer.send("preview:place", where),
+  goPreview: (where) => ipcRenderer.invoke("preview:go", where),
+  previewOutside: (link) => ipcRenderer.invoke("preview:outside", link),
+  previewPicture: () => ipcRenderer.invoke("preview:picture"),
   updateState: () => ipcRenderer.invoke("update:state"),
   onUpdate: (callback) => {
     const listener = (_event: IpcRendererEvent, state: UpdateState) => callback(state);

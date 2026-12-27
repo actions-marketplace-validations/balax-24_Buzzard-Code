@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChartColumn, FolderOpen, GitCompare, GitPullRequest, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
+import { ChartColumn, FolderOpen, GitCompare, GitPullRequest, Globe, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldCheck, Terminal, Users, X } from "lucide-react";
 import { Shell } from "./commands";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { AppIcon } from "./components/BuzzardMark";
@@ -9,6 +9,7 @@ import { ConsolePanel } from "./components/ConsolePanel";
 import { GateView } from "./components/GateView";
 import { ImportModal } from "./components/ImportModal";
 import { Palette } from "./components/Palette";
+import { PreviewPanel } from "./components/PreviewPanel";
 import { SettingsView } from "./components/SettingsView";
 import { ShipView } from "./components/ShipView";
 import { SidePanel } from "./components/SidePanel";
@@ -18,6 +19,7 @@ import { TrialView } from "./components/TrialView";
 import { UpdateButton } from "./components/Update";
 import { Welcome } from "./components/Welcome";
 import { XrayView } from "./components/XrayView";
+import type { PreviewState } from "../shared/types";
 import { getPrefs } from "./prefs";
 import { Screen, useBuzzard } from "./useBuzzard";
 
@@ -36,7 +38,8 @@ export const App: React.FC = () => {
   const { state } = buzzard;
   const [screen, setScreen] = useState<Screen>("chat");
   const [tab, setTab] = useState("general");
-  const [panel, setPanel] = useState<"changes" | "commits" | null>(null);
+  const [panel, setPanel] = useState<"changes" | "commits" | "preview" | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [modelMenu, setModelMenu] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -69,6 +72,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title = folder ? `${folder} · Buzzard Go` : "Buzzard Go";
   }, [folder]);
+
+  useEffect(() => {
+    void window.buzzard.previewState().then(setPreview);
+    return window.buzzard.onPreview(setPreview);
+  }, []);
 
   const { open } = buzzard;
   useEffect(() => { // once, when the window opens
@@ -114,7 +122,8 @@ export const App: React.FC = () => {
           {state.status?.killSwitch && <span className="tag bad">Emergency stop is on</span>}
           <span className="grow" />
           <button className="ghost" aria-pressed={consoleOpen} onClick={shell.toggleConsole} title="Ctrl+J"><Terminal size={15} aria-hidden /> Console</button>
-          <button className="ghost" aria-pressed={panel !== null} onClick={() => setPanel(panel ? null : "changes")} title="Ctrl+B"><GitCompare size={15} aria-hidden /> Changes{changed > 0 && <span className="count">{changed}</span>}</button>
+          <button className="ghost" aria-pressed={panel === "preview"} onClick={() => setPanel(panel === "preview" ? null : "preview")} title="See the website you are building"><Globe size={15} aria-hidden /> Preview{preview?.status === "running" && <span className="dot" role="status" aria-label="Running" />}</button>
+          <button className="ghost" aria-pressed={panel === "changes" || panel === "commits"} onClick={() => setPanel(panel === "changes" || panel === "commits" ? null : "changes")} title="Ctrl+B"><GitCompare size={15} aria-hidden /> Changes{changed > 0 && <span className="count">{changed}</span>}</button>
         </header>
         {state.problem && (
           <div className="problem" role="alert"><p>{state.problem}</p><button className="icon" onClick={() => buzzard.problem(null)} aria-label="Dismiss"><X size={15} /></button></div>
@@ -130,7 +139,8 @@ export const App: React.FC = () => {
             {screen === "stats" && <StatsView buzzard={buzzard} />}
             {screen === "settings" && <SettingsView shell={shell} tab={tab} setTab={setTab} />}
           </main>
-          {panel && <SidePanel buzzard={buzzard} tab={panel} setTab={setPanel} onClose={() => setPanel(null)} onCommit={() => setScreen("ship")} />}
+          {panel === "preview" && preview && <PreviewPanel buzzard={buzzard} state={preview} covered={Boolean(state.approval) || searching || importing} onClose={() => setPanel(null)} onAsk={() => setScreen("chat")} />}
+          {(panel === "changes" || panel === "commits") && <SidePanel buzzard={buzzard} tab={panel} setTab={setPanel} onClose={() => setPanel(null)} onCommit={() => setScreen("ship")} />}
         </div>
         {consoleOpen && <ConsolePanel buzzard={buzzard} onClose={() => setConsoleOpen(false)} />}
       </div>

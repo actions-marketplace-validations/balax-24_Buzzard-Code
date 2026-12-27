@@ -360,6 +360,23 @@ export type UpdateState =
   | { status: "downloading"; version: string; percent: number }
   | { status: "ready"; version: string };
 
+/** How a preview is started: a command of the project, a folder with a finished page, or an address that is already running. */
+export interface PreviewSource {
+  kind: "command" | "folder" | "address";
+  value: string;
+  note: string;
+}
+export interface PreviewState {
+  status: "off" | "starting" | "running" | "failed";
+  kind: PreviewSource["kind"];
+  address: string;
+  title: string;
+  errors: string[]; // from the page's console
+  problem: string;
+  log: string; // the end of what the server printed, when it failed
+  blocked: string; // a link out of the project that was not followed
+}
+
 export interface BuzzardApi {
   open: (workspace: string) => Promise<Reply<EngineInfo>>;
   request: <T>(method: WindowMethod, params?: Record<string, unknown>) => Promise<Reply<T>>;
@@ -378,6 +395,15 @@ export interface BuzzardApi {
   exportChat: (text: string) => Promise<Reply<string | null>>;
   runCommand: (line: string) => Promise<Reply<null>>;
   stopCommand: () => Promise<void>;
+  previewSource: () => Promise<Reply<PreviewSource>>;
+  previewState: () => Promise<PreviewState>;
+  onPreview: (callback: (state: PreviewState) => void) => () => void;
+  startPreview: (kind: PreviewSource["kind"], value: string) => Promise<Reply<null>>;
+  stopPreview: () => Promise<void>;
+  placePreview: (where: { x: number; y: number; width: number; height: number } | null) => void;
+  goPreview: (where: string) => Promise<Reply<null>>;
+  previewOutside: (link: boolean) => Promise<void>;
+  previewPicture: () => Promise<Reply<Attachment>>;
   updateState: () => Promise<UpdateState>;
   onUpdate: (callback: (state: UpdateState) => void) => () => void;
   setAutoUpdate: (on: boolean) => void;

@@ -12,6 +12,7 @@ The Windows desktop app for Buzzard Code. It holds the engine, so people do not 
 | **Gate** | Checks commits as the GitHub Action does |
 | **Ship** | Commits exactly the chosen files, checks the commits (the gate and an X-ray), pushes, and opens the pull request with that proof attached. Never forces a push |
 | **Changes** | Uncommitted changes and recent commits, beside any screen |
+| **Preview** | The website being built, beside the chat: the project's own server, a folder, or a local address. Errors and a picture of the page can go to the agent |
 | **Console** | Any other Buzzard command, such as `skills list`, `bench` or `hack list`. It is not a shell |
 | **Settings** | Appearance, notifications, models and keys, instructions (yours, the project's, reply style and language), saved prompts, memory, usage and limits, permission rules, MCP servers and hooks, tools, diagnostics |
 
@@ -31,6 +32,7 @@ Users need Git. X-rays and tests of Python projects also need the project's Pyth
 - **Window:** on Windows the app draws its own title bar (`.bar`), under the system's three buttons; `appearance.ts` keeps the window's place and theme.
 - **Icons:** `resources/`, drawn by `resources/build_icons.py`. The taskbar finds them through the app's id, which must be the same in `package.json` and `main.ts`.
 
+- **Preview:** `preview.ts` starts and finds the server, `previewPage.ts` holds the page: a sandboxed view without a preload, with its own cookies per project, refused permissions and downloads, and only addresses of this computer. A new command is confirmed in a system dialog, which the window cannot answer.
 - **Updates:** `updates.ts` asks this project's GitHub releases for a newer version at the start and every 6 hours, downloads it, and installs it on a restart. It can be switched off in Settings. A release must contain the installer, its `.blockmap` and `latest.yml`; a file that does not match the SHA-512 in `latest.yml` is refused.
 
 ## Development
