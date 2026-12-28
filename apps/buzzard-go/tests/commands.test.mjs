@@ -49,4 +49,7 @@ test("the console passes words on exactly and never through a shell", () => {
   assert.throws(() => splitLine('exec "open'), /not closed/);
   assert.throws(() => commandArguments("tui"), /replaces/);
   assert.deepEqual(commandArguments("tui --help"), ["tui", "--help"]);
+  // The "Build now" button runs this; it must stay runnable through the console (not blocked).
+  assert.deepEqual(commandArguments("toolchain"), ["toolchain"]);
+  assert.doesNotThrow(() => commandArguments("toolchain"));
 });

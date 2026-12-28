@@ -172,14 +172,25 @@ const Memory: Part = ({ shell: { buzzard } }) => {
   );
 };
 
-const SecurityTools: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
+const SecurityTools: React.FC<{ shell: Shell }> = ({ shell }) => {
+  const { buzzard } = shell;
   const [ready, setReady] = useState<Readiness | null>(null);
   const [open, setOpen] = useState(false);
+  const [building, setBuilding] = useState(false);
   const load = useCallback(async () => {
     const answer = await buzzard.request<Readiness>("security/readiness", {});
     if (answer) setReady(answer);
   }, [buzzard]);
   useEffect(() => { void load(); }, [load]);
+  const running = buzzard.state.console.running;
+  useEffect(() => {
+    if (building && !running) { setBuilding(false); void load(); }  // re-check once the build finishes
+  }, [building, running, load]);
+  const build = () => {
+    setBuilding(true);
+    shell.toggleConsole();
+    void buzzard.console("toolchain");  // streams `buzzard toolchain` (builds the Docker image) in the console
+  };
   if (!ready) return <p className="soft">Checking which security tools are installed…</p>;
   const sandbox = ready.sandbox;
   return (
@@ -199,7 +210,8 @@ const SecurityTools: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
               <strong>{step.title}</strong>
               {step.detail && <div><small className="cut">{step.detail}</small></div>}
               {step.link && <div><a href={step.link} target="_blank" rel="noreferrer">{step.link}</a></div>}
-              {step.command && <div><code>{step.command}</code> <button className="link" onClick={() => void navigator.clipboard.writeText(step.command)}>Copy</button></div>}
+              {step.command && <div><code>{step.command}</code> <button className="link" onClick={() => void navigator.clipboard.writeText(step.command)}>Copy</button>
+                <button className="primary" disabled={running || building} onClick={build}>{building ? "Building…" : "Build now"}</button></div>}
             </li>
           ))}
         </ol>
@@ -245,7 +257,7 @@ const Safety: Part = ({ shell }) => {
       <h3>Isolation</h3>
       <p>{status.docker ? "Docker is running, so untrusted projects and security tools can be isolated." : "Docker is not running. Commands you allow run on this computer without isolation, and security tools stay blocked."}</p>
       <h3>Security tools</h3>
-      <SecurityTools buzzard={buzzard} />
+      <SecurityTools shell={shell} />
       <h3>Hosts that security tools may touch</h3>
       <p className="soft">Add only what you own or have written permission to test.</p>
       {status.scope.map((item) => <div key={item} className="item"><code>{item}</code><button onClick={() => void setScope(status.scope.filter((other) => other !== item))}>Remove</button></div>)}
