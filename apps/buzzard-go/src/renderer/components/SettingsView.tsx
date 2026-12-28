@@ -86,6 +86,7 @@ const Models: Part = ({ shell: { buzzard } }) => {
   const source: ModelSource = models.sources.find((item) => item.id === (picked ?? models.activeSource)) ?? models.sources[0];
   const isActive = source.id === models.activeSource;
   const choose = (id: string) => { setPicked(id); setModel(""); setSecret(""); setEndpoint(""); setTest(null); };
+  const preset = (id: string, presetModel: string, presetEndpoint = "") => { setPicked(id); setSecret(""); setTest(null); setEndpoint(presetEndpoint); setModel(presetModel); };
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     const done = await buzzard.request("models/setup", {
@@ -104,6 +105,13 @@ const Models: Part = ({ shell: { buzzard } }) => {
     <form onSubmit={(event) => void save(event)}>
       <h3>Any model</h3>
       <p>Now using <strong>{models.active || "no model"}</strong>{models.backups.length > 0 && <>, with {models.backups.join(", ")} as backup</>}.</p>
+      <div className="field"><label>Uncensored, hosted — one click, then paste a key</label>
+        <div className="line">
+          <button type="button" onClick={() => preset("openrouter", "cognitivecomputations/dolphin-mistral-24b-venice-edition")}>OpenRouter · Dolphin</button>
+          <button type="button" onClick={() => preset("custom", "venice-uncensored", "https://api.venice.ai/api/v1")}>Venice</button>
+        </div>
+        <small>These models aren’t censored, so they won’t refuse security tasks, and they’re fast enough for autonomous runs. Picking one fills the endpoint and model below — add your API key and Save and test. (They drive the agent through Buzzard’s text tool format.)</small>
+      </div>
       <div className="field"><label htmlFor="source">Where models come from</label>
         <select id="source" value={source.id} onChange={(event) => choose(event.target.value)}>{models.sources.map((item) => <option key={item.id} value={item.id}>{item.name}{item.hasKey ? " (key saved)" : ""}</option>)}</select></div>
       {source.editableEndpoint && <div className="field"><label htmlFor="endpoint">Server address</label><input id="endpoint" value={endpoint || source.endpoint} onChange={(event) => setEndpoint(event.target.value)} /></div>}
