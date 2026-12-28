@@ -61,7 +61,7 @@ class Features:
             "git/changes": self.git_changes, "git/log": self.git_log, "files/find": self.files_find,
             "memory/add": self.memory_add, "commands/list": self.commands_list, "tools/list": self.tools_list,
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
-            "security/readiness": self.security_readiness,
+            "security/readiness": self.security_readiness, "ollama/status": self.ollama_status,
             "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
             "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
@@ -695,6 +695,12 @@ class Features:
         from system.tool_readiness import check_readiness
 
         return check_readiness(sandbox=_sandbox_state())
+
+    def ollama_status(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Whether local Ollama is reachable, which models are installed, and which can call tools."""
+        from model.ollama_setup import ollama_status
+
+        return ollama_status()
 
 
 def _sandbox_state() -> Optional[Dict[str, Any]]:

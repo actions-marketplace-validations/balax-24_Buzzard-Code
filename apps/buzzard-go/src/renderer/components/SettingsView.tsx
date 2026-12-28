@@ -1,6 +1,6 @@
 import { UpdateStatus } from "./Update";
 import React, { useCallback, useEffect, useState } from "react";
-import { DoctorReport, ModelSource, Readiness, Status, ToolInfo } from "../../shared/types";
+import { DoctorReport, ModelSource, OllamaStatus, Readiness, Status, ToolInfo } from "../../shared/types";
 import { COMMANDS, Shell } from "../commands";
 import { Buzzard } from "../useBuzzard";
 import { General, Instructions, Limits, McpServers, Prompts, Rules } from "./SettingsForms";
@@ -20,6 +20,58 @@ const FileButton: React.FC<{ buzzard: Buzzard; id: string }> = ({ buzzard, id })
     await buzzard.load("status");
   };
   return file ? <div className="item"><span><strong>{file.name}</strong><small className="cut">{file.path}</small></span><button onClick={() => void open()}>{file.exists ? "Edit" : "Create"}</button></div> : null;
+};
+
+const LocalModel: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
+  const [status, setStatus] = useState<OllamaStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const answer = await buzzard.request<OllamaStatus>("ollama/status", {});
+    if (answer) setStatus(answer);
+  }, [buzzard]);
+  useEffect(() => { void load(); }, [load]);
+  const use = async (name: string) => {
+    setBusy(true);
+    await buzzard.request("models/setup", { source: "ollama", model: name });
+    await buzzard.load("models", "project");
+    setBusy(false);
+  };
+  if (!status) return <p className="soft">Checking for a local model…</p>;
+  return (
+    <div className="local">
+      <h3>Local model (Ollama)</h3>
+      {!status.reachable ? (
+        <p className="soft">Ollama isn’t running at <code>{status.host}</code>. Install it and start it to run an uncensored model on your own computer.{" "}
+          <button className="link" onClick={() => void window.buzzard.openHelp("https://ollama.com/download")}>Get Ollama</button></p>
+      ) : (
+        <>
+          <p className={status.toolCapable ? "fine" : "wrong"}>
+            {status.installed.length === 0
+              ? "Ollama is running, but no models are installed yet. Pull one below."
+              : `${status.installed.length} model${status.installed.length === 1 ? "" : "s"} installed, ${status.toolCapable} able to call tools.`}
+          </p>
+          {status.installed.length > 0 && (
+            <p className="soft">A model needs tool-calling to drive the agent. “No tools” models can still chat.</p>
+          )}
+          {status.installed.map((item) => (
+            <div key={item.name} className="item">
+              <span><code>{item.name}</code> <small className={item.tools ? "fine" : "cut"}>{item.tools ? "tools ✓" : "no tools"}</small></span>
+              <button disabled={busy} onClick={() => void use(item.name)}>Use</button>
+            </div>
+          ))}
+        </>
+      )}
+      <h4>Recommended uncensored models</h4>
+      <p className="soft">Pull one in a terminal (each is a few GB). After it downloads, it appears above with a tool-calling check.</p>
+      {status.recommended.map((rec) => (
+        <div key={rec.name} className="item" style={{ display: "block" }}>
+          <div><strong>{rec.name}</strong></div>
+          <small className="cut">{rec.note}</small>
+          <div><code>{rec.pull}</code> <button className="link" onClick={() => void navigator.clipboard.writeText(rec.pull)}>Copy</button></div>
+        </div>
+      ))}
+    </div>
+  );
 };
 
 const Models: Part = ({ shell: { buzzard } }) => {
@@ -47,7 +99,10 @@ const Models: Part = ({ shell: { buzzard } }) => {
     setTest(await buzzard.request<{ ok: boolean; message: string }>("models/test"));
   };
   return (
+    <>
+    <LocalModel buzzard={buzzard} />
     <form onSubmit={(event) => void save(event)}>
+      <h3>Any model</h3>
       <p>Now using <strong>{models.active || "no model"}</strong>{models.backups.length > 0 && <>, with {models.backups.join(", ")} as backup</>}.</p>
       <div className="field"><label htmlFor="source">Where models come from</label>
         <select id="source" value={source.id} onChange={(event) => choose(event.target.value)}>{models.sources.map((item) => <option key={item.id} value={item.id}>{item.name}{item.hasKey ? " (key saved)" : ""}</option>)}</select></div>
@@ -67,6 +122,7 @@ const Models: Part = ({ shell: { buzzard } }) => {
       <div className="line"><button className="primary" disabled={buzzard.state.working !== null || test === "running"}>Save and test</button>
         {test === "running" ? <span className="soft" role="status">Asking the model…</span> : test && <span role="status" className={test.ok ? "fine" : "wrong"}>{test.ok ? `It works. The model said: ${test.message}` : `It does not work: ${test.message}`}</span>}</div>
     </form>
+    </>
   );
 };
 
