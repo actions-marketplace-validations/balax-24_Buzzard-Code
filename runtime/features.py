@@ -691,10 +691,39 @@ class Features:
         return {"killSwitch": KillSwitch.get_instance().is_triggered()}
 
     def security_readiness(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Which external security tools the offensive arsenal can reach on this machine."""
+        """Which external security tools the offensive arsenal can reach, on the host or via the Docker sandbox."""
         from system.tool_readiness import check_readiness
 
-        return check_readiness()
+        return check_readiness(sandbox=_sandbox_state())
+
+
+def _sandbox_state() -> Optional[Dict[str, Any]]:
+    """The Docker security-sandbox toolchain state, or None if it could not be probed.
+
+    Returned to the client so the app can show whether the arsenal's tools run in
+    the container and, if not, what the next setup step is. Kept defensive and
+    time-bounded: a slow or broken Docker install must not hang the request.
+    """
+    import shutil
+    import subprocess
+
+    try:
+        from sandbox.container import get_security_sandbox_image, is_docker_active
+
+        docker_cli = shutil.which("docker") is not None
+        active = bool(docker_cli and is_docker_active())
+        image = get_security_sandbox_image()
+        built = False
+        if active:
+            try:
+                result = subprocess.run(["docker", "image", "inspect", image],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6)
+                built = result.returncode == 0
+            except Exception:
+                built = False
+        return {"dockerCli": docker_cli, "dockerActive": active, "imageBuilt": built, "image": image}
+    except Exception:
+        return None
 
 
 def answer_in_chat(session: Any, text: str, on_delta: Optional[Callable[[str], None]], stop: Any,

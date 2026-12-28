@@ -365,11 +365,17 @@ export type ReadinessGroup = {
   total: number;
   ready: boolean;
 };
+export type ReadinessSandbox = { dockerCli: boolean; dockerActive: boolean; imageBuilt: boolean; image: string };
+export type ReadinessStep = { title: string; detail: string; link: string; command: string };
 export type Readiness = {
   groups: ReadinessGroup[];
   readyCoreGroups: number;
   coreGroups: number;
   anyReady: boolean;
+  sandbox: ReadinessSandbox | null;
+  sandboxReady: boolean;
+  effectiveReady: boolean;
+  setup: ReadinessStep[];
   windowsNote: string;
 };
 

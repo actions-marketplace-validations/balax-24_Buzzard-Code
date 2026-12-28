@@ -52,6 +52,44 @@ def test_partial_install_counts_only_present_tools():
     assert report["readyCoreGroups"] == 2
 
 
+def test_sandbox_image_makes_it_ready_even_with_a_bare_host():
+    sandbox = {"dockerCli": True, "dockerActive": True, "imageBuilt": True, "image": "buzzard-security-sandbox:x"}
+    report = check_readiness(which=_none, sandbox=sandbox)
+    assert report["sandboxReady"] is True
+    assert report["effectiveReady"] is True  # tools run in the container
+    assert report["anyReady"] is False  # nothing on the host, reported honestly
+    assert report["setup"] == []
+
+
+def test_setup_points_to_docker_when_missing():
+    sandbox = {"dockerCli": False, "dockerActive": False, "imageBuilt": False, "image": "img"}
+    report = check_readiness(which=_none, sandbox=sandbox)
+    assert report["effectiveReady"] is False
+    titles = [step["title"] for step in report["setup"]]
+    assert "Install Docker Desktop" in titles
+    install = next(step for step in report["setup"] if step["title"] == "Install Docker Desktop")
+    assert install["link"].startswith("https://")
+
+
+def test_setup_offers_the_build_when_docker_runs_without_the_image():
+    sandbox = {"dockerCli": True, "dockerActive": True, "imageBuilt": False, "image": "img"}
+    report = check_readiness(which=_none, sandbox=sandbox)
+    build = next(step for step in report["setup"] if step["command"])
+    assert build["command"] == "buzzard toolchain"
+
+
+def test_unprobed_sandbox_offers_both_routes():
+    report = check_readiness(which=_none, sandbox=None)
+    assert report["sandbox"] is None
+    assert len(report["setup"]) == 2
+
+
+def test_host_tools_satisfy_readiness_without_docker():
+    report = check_readiness(which=_all, sandbox={"dockerCli": False, "dockerActive": False, "imageBuilt": False, "image": "img"})
+    assert report["effectiveReady"] is True  # host has everything
+    assert report["sandboxReady"] is False
+
+
 def test_readiness_is_registered_as_a_feature():
     from runtime.features import Features
 

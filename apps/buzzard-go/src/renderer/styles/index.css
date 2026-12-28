@@ -186,3 +186,5 @@ dialog[open]{animation:rise .14s ease-out}@keyframes rise{from{opacity:0;transla
 .frame{flex:1;min-height:0;display:flex;justify-content:center;background:var(--side)}.stand{width:100%;height:100%;background:var(--bg)}.stand[data-phone=true]{width:390px;border-inline:1px solid var(--line)}
 .strip{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;font-size:13px;flex:none}.strip>span{flex:1;min-width:0}.strip .ghost{color:inherit;flex:none}
 .wish{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--line);flex:none}.icon[aria-pressed=true]{color:var(--accent)!important}
+
+.setup{margin:6px 0;padding-left:20px}.setup li{margin:7px 0}.setup code{margin-right:6px}

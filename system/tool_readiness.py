@@ -122,6 +122,35 @@ WINDOWS_NOTE = (
     "has a toolchain to use."
 )
 
+DOCKER_DESKTOP_URL = "https://www.docker.com/products/docker-desktop/"
+BUILD_COMMAND = "buzzard toolchain"
+
+
+def _setup_steps(sandbox: Optional[Dict[str, object]], host_ready: bool) -> List[Dict[str, str]]:
+    """The next concrete step(s) to get a working toolchain, given the current state.
+
+    Preferred route is the Docker sandbox (isolated, matches how the arsenal runs);
+    installing on the host directly is offered as the alternative.
+    """
+    if sandbox is None:
+        # Docker state unknown: offer both routes.
+        return [
+            {"title": "Set up the Docker sandbox", "detail": "Install Docker Desktop, then build the toolchain image.", "link": DOCKER_DESKTOP_URL, "command": ""},
+            {"title": "Or install the tools on this computer", "detail": WINDOWS_NOTE, "link": "", "command": ""},
+        ]
+    if sandbox.get("dockerActive") and sandbox.get("imageBuilt"):
+        return []  # ready through the sandbox
+    steps: List[Dict[str, str]] = []
+    if not sandbox.get("dockerCli"):
+        steps.append({"title": "Install Docker Desktop", "detail": "The isolated way to run the security toolchain on Windows.", "link": DOCKER_DESKTOP_URL, "command": ""})
+    elif not sandbox.get("dockerActive"):
+        steps.append({"title": "Start Docker Desktop", "detail": "Docker is installed but not running.", "link": "", "command": ""})
+    elif not sandbox.get("imageBuilt"):
+        steps.append({"title": "Build the security toolchain", "detail": "Builds the Docker image with the tools the arsenal uses.", "link": "", "command": BUILD_COMMAND})
+    if not host_ready:
+        steps.append({"title": "Or install the tools on this computer", "detail": WINDOWS_NOTE, "link": "", "command": ""})
+    return steps
+
 
 def _group_report(cap: Capability, which: Which) -> Dict[str, object]:
     tools: List[Dict[str, object]] = []
@@ -142,20 +171,30 @@ def _group_report(cap: Capability, which: Which) -> Dict[str, object]:
     }
 
 
-def check_readiness(which: Which = shutil.which) -> Dict[str, object]:
-    """Report, per capability, which external security tools are present.
+def check_readiness(which: Which = shutil.which, sandbox: Optional[Dict[str, object]] = None) -> Dict[str, object]:
+    """Report, per capability, which external security tools are reachable.
 
     ``which`` is injectable so the behaviour can be tested without depending on
     what happens to be installed; it defaults to the same ``shutil.which`` the
-    arsenal resolves tools with.
+    arsenal resolves tools with. ``sandbox`` is the Docker toolchain state
+    (``dockerCli``/``dockerActive``/``imageBuilt``/``image``) or ``None`` when it
+    was not probed; when the sandbox image is built and Docker is running, the
+    arsenal runs its tools inside the container, so the toolchain is effectively
+    ready regardless of what is on the host.
     """
     groups = [_group_report(cap, which) for cap in CAPABILITIES]
     core = [g for g in groups if not g["labOnly"]]
     ready_core = [g for g in core if g["ready"]]
+    host_ready = bool(ready_core)
+    sandbox_ready = bool(sandbox and sandbox.get("dockerActive") and sandbox.get("imageBuilt"))
     return {
         "groups": groups,
         "readyCoreGroups": len(ready_core),
         "coreGroups": len(core),
-        "anyReady": bool(ready_core),
+        "anyReady": host_ready,
+        "sandbox": sandbox,
+        "sandboxReady": sandbox_ready,
+        "effectiveReady": sandbox_ready or host_ready,
+        "setup": _setup_steps(sandbox, host_ready),
         "windowsNote": WINDOWS_NOTE,
     }

@@ -125,15 +125,33 @@ const SecurityTools: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
   }, [buzzard]);
   useEffect(() => { void load(); }, [load]);
   if (!ready) return <p className="soft">Checking which security tools are installed…</p>;
+  const sandbox = ready.sandbox;
   return (
     <>
-      <p className={ready.anyReady ? "soft" : "wrong"}>
-        {ready.anyReady
-          ? `${ready.readyCoreGroups} of ${ready.coreGroups} capabilities ready on this computer.`
-          : "No security tools found on this computer, so the arsenal has nothing to run yet."}
-        {" "}<button className="link" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show details"}</button>
+      <p className={ready.effectiveReady ? "fine" : "wrong"}>
+        {ready.sandboxReady
+          ? `Ready: security tools run in the Docker sandbox (${sandbox?.image}).`
+          : ready.anyReady
+            ? `${ready.readyCoreGroups} of ${ready.coreGroups} capabilities ready on this computer.`
+            : "No security tools yet, so the arsenal has nothing to run."}
+        {" "}<button className="link" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Details"}</button>
       </p>
-      {!ready.anyReady && <p className="soft">{ready.windowsNote}</p>}
+      {ready.setup.length > 0 && (
+        <ol className="setup">
+          {ready.setup.map((step, index) => (
+            <li key={index}>
+              <strong>{step.title}</strong>
+              {step.detail && <div><small className="cut">{step.detail}</small></div>}
+              {step.link && <div><a href={step.link} target="_blank" rel="noreferrer">{step.link}</a></div>}
+              {step.command && <div><code>{step.command}</code> <button className="link" onClick={() => void navigator.clipboard.writeText(step.command)}>Copy</button></div>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {open && sandbox && (
+        <p className="soft">Docker: {sandbox.dockerCli ? (sandbox.dockerActive ? "running" : "installed, not running") : "not installed"}. Toolchain image: {sandbox.imageBuilt ? "built" : "not built"}.</p>
+      )}
+      {open && <p className="soft">On this computer (used directly when Docker is off):</p>}
       {open && ready.groups.map((group) => (
         <div key={group.key} className="item" style={{ display: "block" }}>
           <div><strong>{group.title}</strong> <small className={group.ready ? "fine" : "cut"}>{group.present}/{group.total}{group.labOnly ? " · lab only" : ""}</small></div>
