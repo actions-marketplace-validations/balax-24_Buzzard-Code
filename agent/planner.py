@@ -112,72 +112,80 @@ class Planner:
         if not content:
             return None, None, None
 
-        # Extract thinking block
-        thinking_match = re.search(r"<thinking>(.*?)</thinking>", content, re.DOTALL)
-        thinking = thinking_match.group(1).strip() if thinking_match else ""
+        # Reasoning block: support both <thinking> and <think> (reasoning models such as
+        # DeepSeek-R1 and Qwen emit <think>). Capture the first for the trace, then remove
+        # every reasoning block before searching for a tool call, so a tool merely discussed
+        # inside the model's reasoning is never fired and a real call after it is still found.
+        think_re = re.compile(r"<think(?:ing)?>(.*?)</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
+        think_match = think_re.search(content)
+        thinking = think_match.group(1).strip() if think_match else ""
+        search = think_re.sub("", content)
 
-        # Check for JSON object inside <tool_call> e.g. <tool_call>{"name": "...", "arguments": {...}}</tool_call>
-        json_tool_match = re.search(r"<tool_call>\s*({.*?})\s*(?:</tool_call>|</tool>|$)", content, re.DOTALL)
+        # JSON object inside a bare tag: <tool_call>{"name": "...", "arguments": {...}}</tool_call>
+        json_tool_match = re.search(r"<tool_call>\s*({.*?})\s*(?:</tool_call>|</tool>|$)", search, re.DOTALL)
         if json_tool_match:
             try:
                 data = json.loads(json_tool_match.group(1).strip())
                 if isinstance(data, dict) and "name" in data:
-                    t_name = data["name"]
-                    t_args = data.get("arguments") or {}
-                    return t_name, t_args, thinking
+                    return data["name"], (data.get("arguments") or {}), thinking
             except Exception:
                 pass
 
-        # Find tool_call tag with name attribute
-        tool_call_match = re.search(
-            r"<tool_call\s+name=[\"']([^\"']+)[\"']\s*>(.*?)(?:</tool_call>|</tool>|$)",
-            content,
-            re.DOTALL
-        )
-        if not tool_call_match:
-            # Check self-closing tag e.g. <tool_call name="..." />
-            tool_call_match = re.search(r"<tool_call\s+name=[\"']([^\"']+)[\"']\s*/>", content, re.DOTALL)
-            if tool_call_match:
-                tool_name = tool_call_match.group(1).strip()
-                return tool_name, {}, thinking
+        # Opening tag with a name attribute in any position, with any other attributes,
+        # self-closing or not: <tool_call ... name="NAME" ...> or <tool_call name="NAME" />
+        open_match = re.search(r"<tool_call\b([^>]*)>(.*?)(?:</tool_call>|</tool>|$)", search, re.DOTALL)
+        if not open_match:
             return None, None, thinking
-
-        tool_name = tool_call_match.group(1).strip()
-        inner_content = tool_call_match.group(2).strip()
+        attrs = open_match.group(1)
+        name_match = re.search(r"""\bname\s*=\s*["']([^"']+)["']""", attrs)
+        if not name_match:
+            return None, None, thinking
+        tool_name = name_match.group(1).strip()
+        if attrs.rstrip().endswith("/"):  # self-closing: no inner content
+            return tool_name, {}, thinking
+        inner_content = open_match.group(2).strip()
 
         # Strip optional <arguments>...</arguments> wrapper
         arg_wrapper_match = re.match(r"^\s*<arguments>(.*)</arguments>\s*$", inner_content, re.DOTALL)
         if arg_wrapper_match:
             inner_content = arg_wrapper_match.group(1).strip()
 
-        # Extract child tag parameters
         arguments: Dict[str, Any] = {}
+
+        # Arguments as a JSON object inside the tag, which weaker models prefer:
+        # <tool_call name="web_lookup">{"query": "sqli cheatsheet"}</tool_call>
+        if inner_content.startswith("{"):
+            try:
+                data = json.loads(inner_content)
+                if isinstance(data, dict):
+                    nested = isinstance(data.get("arguments"), dict) and set(data) <= {"name", "arguments"}
+                    return tool_name, (data["arguments"] if nested else data), thinking
+            except Exception:
+                pass
+
+        # Extract child tag parameters: <host>127.0.0.1</host>
         param_matches = list(re.finditer(r"<(\w+)>(.*?)(?:</\1>|$)", inner_content, re.DOTALL))
         for match in param_matches:
             key = match.group(1).strip()
             val = match.group(2).strip()
             try:
                 parsed_val = json.loads(val)
-                if isinstance(parsed_val, (dict, list, int, float, bool)):
-                    arguments[key] = parsed_val
-                else:
-                    arguments[key] = val
+                arguments[key] = parsed_val if isinstance(parsed_val, (dict, list, int, float, bool)) else val
             except Exception:
                 arguments[key] = val
 
-        # Fallback: single raw string inner content mapped to primary tool parameter
+        # Fallback: single raw string inner content mapped to the tool's primary parameter
         if not arguments and inner_content and not inner_content.startswith("<"):
             raw_text = inner_content.strip()
-            if tool_name in ("browser.open", "browser.goto"):
-                arguments["url"] = raw_text
-            elif tool_name in ("browser.get_text", "browser.click", "browser.get_links"):
-                arguments["selector"] = raw_text
-            elif tool_name in ("terminal.execute",):
-                arguments["command"] = raw_text
-            elif tool_name in ("ping_host", "scan_ports"):
-                arguments["host"] = raw_text
-            elif tool_name in ("complete", "finish_task"):
-                arguments["summary"] = raw_text
+            primary = {
+                "browser.open": "url", "browser.goto": "url",
+                "browser.get_text": "selector", "browser.click": "selector", "browser.get_links": "selector",
+                "terminal.execute": "command",
+                "ping_host": "host", "scan_ports": "host",
+                "complete": "summary", "finish_task": "summary",
+            }.get(tool_name)
+            if primary:
+                arguments[primary] = raw_text
 
         return tool_name, arguments, thinking
 
