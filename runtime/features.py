@@ -62,7 +62,7 @@ class Features:
             "memory/add": self.memory_add, "commands/list": self.commands_list, "tools/list": self.tools_list,
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
             "security/readiness": self.security_readiness, "ollama/status": self.ollama_status,
-            "surface/import": self.surface_import,
+            "surface/import": self.surface_import, "findings/classify": self.findings_classify,
             "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
             "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
@@ -712,6 +712,21 @@ class Features:
         if content is not None and (not isinstance(content, str) or len(content) > 8_000_000):
             raise FeatureError("content must be text of at most 8,000,000 characters.")
         return import_attack_surface(path=path, content=content or "")
+
+    def findings_classify(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Add a CVSS v3.1 score, OWASP 2021 category and CWE to each finding (title/description/severity)."""
+        from intelligence.finding_classify import classify_finding
+
+        findings = params.get("findings")
+        if not isinstance(findings, list) or len(findings) > 500:
+            raise FeatureError("findings must be a list of at most 500 items.")
+        classified = []
+        for finding in findings:
+            if not isinstance(finding, dict):
+                continue
+            result = classify_finding(str(finding.get("title", "")), str(finding.get("description", "")), finding.get("severity"))
+            classified.append({"id": finding.get("id"), "title": finding.get("title", ""), **result})
+        return {"findings": classified}
 
 
 def _sandbox_state() -> Optional[Dict[str, Any]]:

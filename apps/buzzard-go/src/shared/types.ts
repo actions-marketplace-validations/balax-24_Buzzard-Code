@@ -346,7 +346,7 @@ export const WINDOW_METHODS = [
   "models/list", "models/select", "models/setup", "models/test", "models/failoverTest",
   "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",
   "git/changes", "git/log", "files/find", "memory/list", "memory/add", "memory/forget", "memory/clear", "memory/setEnabled",
-  "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set", "security/readiness", "ollama/status", "surface/import",
+  "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set", "security/readiness", "ollama/status", "surface/import", "findings/classify",
   "chats/list", "chats/open", "chats/save", "chats/change", "chats/delete", "stats/get", "instructions/get", "instructions/save", "personal/set",
   "limits/get", "limits/set", "permissions/get", "permissions/save", "mcp/list", "mcp/save", "commands/save",
   "checkpoint/listTask", "checkpoint/restoreTask",

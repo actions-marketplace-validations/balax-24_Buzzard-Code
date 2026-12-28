@@ -288,6 +288,17 @@ class ReportGenerator:
                 "provenance": provenance,
             }
 
+            # Standardized classification for compliance reporting: CVSS v3.1, OWASP 2021, CWE.
+            try:
+                from intelligence.finding_classify import classify_finding
+
+                classification = classify_finding(f_title, f_desc, f_sev)
+                f_dict["cvss"] = classification["cvss"]
+                f_dict["owasp"] = classification["owasp"]
+                f_dict["cwe"] = classification["cwe"]
+            except Exception:
+                f_dict["cvss"], f_dict["owasp"], f_dict["cwe"] = {}, "", ""
+
             # Generate code patch if possible
             try:
                 patch = self.remediation_gen.generate_patch(f)
