@@ -53,6 +53,15 @@ RUN apk add --no-cache --virtual .fetch unzip tar >/dev/null 2>&1; \\
     done; \\
     apk del .fetch >/dev/null 2>&1 || true
 
+# Bake nuclei's templates into the image. The sandbox runs each scan in a fresh --rm container, so
+# templates fetched at runtime never persist; baking them (to the default dir under HOME=/root, which
+# the runtime container also uses) is what makes nuclei actually match anything. Best-effort and
+# time-bounded so a slow template mirror does not fail the whole image.
+RUN if command -v nuclei >/dev/null 2>&1; then \\
+      timeout 900 nuclei -ut 2>&1 | tail -3 || echo "WARN: nuclei template update did not complete"; \\
+      echo "nuclei templates: $(nuclei -tl 2>/dev/null | wc -l)"; \\
+    fi
+
 # Setup workspace
 RUN mkdir -p /workspace && chmod 777 /workspace
 WORKDIR /workspace
