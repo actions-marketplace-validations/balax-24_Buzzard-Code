@@ -63,6 +63,7 @@ class Features:
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
             "security/readiness": self.security_readiness, "ollama/status": self.ollama_status,
             "surface/import": self.surface_import, "findings/classify": self.findings_classify,
+            "findings/list": self.findings_list,
             "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
             "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
@@ -727,6 +728,49 @@ class Features:
             result = classify_finding(str(finding.get("title", "")), str(finding.get("description", "")), finding.get("severity"))
             classified.append({"id": finding.get("id"), "title": finding.get("title", ""), **result})
         return {"findings": classified}
+
+    def findings_list(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Verified findings from stored sessions, each with a CVSS v3.1 score and OWASP/CWE class, worst first."""
+        from intelligence.finding_classify import classify_finding
+
+        storage = getattr(self.session, "storage", None)
+        rows: List[Dict[str, Any]] = []
+        if storage is not None and hasattr(storage, "list_sessions") and hasattr(storage, "get_findings"):
+            try:
+                sessions = storage.list_sessions() or []
+            except Exception:
+                sessions = []
+            for entry in sessions[:50]:
+                session_id = entry.get("id") if isinstance(entry, dict) else None
+                target = entry.get("target", "") if isinstance(entry, dict) else ""
+                if not session_id:
+                    continue
+                try:
+                    findings = storage.get_findings(session_id) or []
+                except Exception:
+                    continue
+                for finding in findings:
+                    title = getattr(finding, "title", "") or ""
+                    severity = getattr(getattr(finding, "severity", None), "value", "") or ""
+                    classification = classify_finding(title, getattr(finding, "description", "") or "", severity)
+                    rows.append({
+                        "id": getattr(finding, "id", ""),
+                        "title": title,
+                        "severity": severity,
+                        "asset": getattr(finding, "affected_asset", "") or "",
+                        "impact": getattr(finding, "impact", "") or "",
+                        "remediation": getattr(finding, "remediation", "") or "",
+                        "evidenceCount": len(getattr(finding, "evidence", []) or []),
+                        "session": session_id,
+                        "target": target,
+                        "cvss": classification["cvss"],
+                        "owasp": classification["owasp"],
+                        "cwe": classification["cwe"],
+                    })
+                if len(rows) >= 200:
+                    break
+        rows.sort(key=lambda row: row["cvss"].get("score", 0), reverse=True)
+        return {"findings": rows[:200]}
 
 
 def _sandbox_state() -> Optional[Dict[str, Any]]:
