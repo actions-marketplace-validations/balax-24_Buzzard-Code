@@ -346,12 +346,32 @@ export const WINDOW_METHODS = [
   "models/list", "models/select", "models/setup", "models/test", "models/failoverTest",
   "session/setMode", "session/setAttempts", "session/usage", "session/compact", "session/clear", "session/continue", "session/history", "session/open",
   "git/changes", "git/log", "files/find", "memory/list", "memory/add", "memory/forget", "memory/clear", "memory/setEnabled",
-  "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set",
+  "commands/list", "tools/list", "status/get", "doctor/run", "scope/set", "killSwitch/set", "security/readiness",
   "chats/list", "chats/open", "chats/save", "chats/change", "chats/delete", "stats/get", "instructions/get", "instructions/save", "personal/set",
   "limits/get", "limits/set", "permissions/get", "permissions/save", "mcp/list", "mcp/save", "commands/save",
   "checkpoint/listTask", "checkpoint/restoreTask",
 ] as const;
 export type WindowMethod = (typeof WINDOW_METHODS)[number];
+
+/** A result of `security/readiness`: which external security tools are present. */
+export type ReadinessTool = { name: string; purpose: string; install: string; present: boolean };
+export type ReadinessGroup = {
+  key: string;
+  title: string;
+  summary: string;
+  labOnly: boolean;
+  tools: ReadinessTool[];
+  present: number;
+  total: number;
+  ready: boolean;
+};
+export type Readiness = {
+  groups: ReadinessGroup[];
+  readyCoreGroups: number;
+  coreGroups: number;
+  anyReady: boolean;
+  windowsNote: string;
+};
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 

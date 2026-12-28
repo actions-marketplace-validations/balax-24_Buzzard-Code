@@ -61,6 +61,7 @@ class Features:
             "git/changes": self.git_changes, "git/log": self.git_log, "files/find": self.files_find,
             "memory/add": self.memory_add, "commands/list": self.commands_list, "tools/list": self.tools_list,
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
+            "security/readiness": self.security_readiness,
             "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
             "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
@@ -688,6 +689,12 @@ class Features:
         elif switch.is_triggered():
             KillSwitch.reset()
         return {"killSwitch": KillSwitch.get_instance().is_triggered()}
+
+    def security_readiness(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Which external security tools the offensive arsenal can reach on this machine."""
+        from system.tool_readiness import check_readiness
+
+        return check_readiness()
 
 
 def answer_in_chat(session: Any, text: str, on_delta: Optional[Callable[[str], None]], stop: Any,

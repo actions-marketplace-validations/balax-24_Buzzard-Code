@@ -1,6 +1,6 @@
 import { UpdateStatus } from "./Update";
 import React, { useCallback, useEffect, useState } from "react";
-import { DoctorReport, ModelSource, Status, ToolInfo } from "../../shared/types";
+import { DoctorReport, ModelSource, Readiness, Status, ToolInfo } from "../../shared/types";
 import { COMMANDS, Shell } from "../commands";
 import { Buzzard } from "../useBuzzard";
 import { General, Instructions, Limits, McpServers, Prompts, Rules } from "./SettingsForms";
@@ -116,6 +116,39 @@ const Memory: Part = ({ shell: { buzzard } }) => {
   );
 };
 
+const SecurityTools: React.FC<{ buzzard: Buzzard }> = ({ buzzard }) => {
+  const [ready, setReady] = useState<Readiness | null>(null);
+  const [open, setOpen] = useState(false);
+  const load = useCallback(async () => {
+    const answer = await buzzard.request<Readiness>("security/readiness", {});
+    if (answer) setReady(answer);
+  }, [buzzard]);
+  useEffect(() => { void load(); }, [load]);
+  if (!ready) return <p className="soft">Checking which security tools are installed…</p>;
+  return (
+    <>
+      <p className={ready.anyReady ? "soft" : "wrong"}>
+        {ready.anyReady
+          ? `${ready.readyCoreGroups} of ${ready.coreGroups} capabilities ready on this computer.`
+          : "No security tools found on this computer, so the arsenal has nothing to run yet."}
+        {" "}<button className="link" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show details"}</button>
+      </p>
+      {!ready.anyReady && <p className="soft">{ready.windowsNote}</p>}
+      {open && ready.groups.map((group) => (
+        <div key={group.key} className="item" style={{ display: "block" }}>
+          <div><strong>{group.title}</strong> <small className={group.ready ? "fine" : "cut"}>{group.present}/{group.total}{group.labOnly ? " · lab only" : ""}</small></div>
+          <small className="cut">{group.summary}</small>
+          <div>{group.tools.map((tool) => (
+            <code key={tool.name} title={`${tool.purpose} — ${tool.install}`} className={tool.present ? "fine" : "cut"} style={{ marginRight: 8 }}>
+              {tool.present ? "✓" : "–"} {tool.name}
+            </code>
+          ))}</div>
+        </div>
+      ))}
+    </>
+  );
+};
+
 const Safety: Part = ({ shell }) => {
   const { buzzard } = shell;
   const status = buzzard.state.status as Status;
@@ -137,6 +170,8 @@ const Safety: Part = ({ shell }) => {
         <button className={status.killSwitch ? "primary" : "danger"} onClick={() => void stop(!status.killSwitch)}>{status.killSwitch ? "Release" : "Stop everything"}</button></div>
       <h3>Isolation</h3>
       <p>{status.docker ? "Docker is running, so untrusted projects and security tools can be isolated." : "Docker is not running. Commands you allow run on this computer without isolation, and security tools stay blocked."}</p>
+      <h3>Security tools</h3>
+      <SecurityTools buzzard={buzzard} />
       <h3>Hosts that security tools may touch</h3>
       <p className="soft">Add only what you own or have written permission to test.</p>
       {status.scope.map((item) => <div key={item} className="item"><code>{item}</code><button onClick={() => void setScope(status.scope.filter((other) => other !== item))}>Remove</button></div>)}
