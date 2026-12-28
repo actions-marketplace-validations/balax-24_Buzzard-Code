@@ -1,6 +1,6 @@
 import { UpdateStatus } from "./Update";
 import React, { useCallback, useEffect, useState } from "react";
-import { DoctorReport, ModelSource, OllamaStatus, Readiness, Status, ToolInfo } from "../../shared/types";
+import { DoctorReport, ModelSource, OllamaStatus, Readiness, Status, Surface, ToolInfo } from "../../shared/types";
 import { COMMANDS, Shell } from "../commands";
 import { Buzzard } from "../useBuzzard";
 import { General, Instructions, Limits, McpServers, Prompts, Rules } from "./SettingsForms";
@@ -235,6 +235,42 @@ const SecurityTools: React.FC<{ shell: Shell }> = ({ shell }) => {
   );
 };
 
+const ImportSurface: React.FC<{ buzzard: Buzzard; scope: string[]; addHosts: (hosts: string[]) => void }> = ({ buzzard, scope, addHosts }) => {
+  const [path, setPath] = useState("");
+  const [result, setResult] = useState<Surface | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!path.trim()) return;
+    setBusy(true);
+    const answer = await buzzard.request<Surface>("surface/import", { path: path.trim() });
+    if (answer) setResult(answer);
+    setBusy(false);
+  };
+  const newHosts = result && !("error" in result) ? result.hosts.filter((h) => !scope.includes(h)) : [];
+  return (
+    <>
+      <h3>Import an attack surface</h3>
+      <p className="soft">Point at a HAR capture (browser DevTools → Network → “Save all as HAR”), a Postman collection, or an OpenAPI/Swagger file. Buzzard reads the endpoints so the agent can test the real surface. Only parameter names are read, never values.</p>
+      <form className="line" onSubmit={(event) => { event.preventDefault(); void run(); }}>
+        <input aria-label="File to import" placeholder="C:\path\to\app.har" value={path} onChange={(event) => setPath(event.target.value)} spellCheck={false} />
+        <button disabled={busy || !path.trim()}>{busy ? "Reading…" : "Import"}</button>
+      </form>
+      {result && ("error" in result ? (
+        <p className="wrong">{result.error}</p>
+      ) : (
+        <div>
+          <p className="fine">{result.format}: {result.count} endpoint{result.count === 1 ? "" : "s"} across {result.hosts.length} host{result.hosts.length === 1 ? "" : "s"}{result.truncated ? " (showing the first 500)" : ""}.</p>
+          {newHosts.length > 0 && <p><button className="primary" onClick={() => addHosts(newHosts)}>Add {newHosts.length} host{newHosts.length === 1 ? "" : "s"} to scope</button></p>}
+          {result.endpoints.slice(0, 12).map((endpoint, index) => (
+            <div key={index} className="item"><span><code>{endpoint.method}</code> <small className="cut">{endpoint.host}{endpoint.path}</small>{endpoint.hasAuth && <small className="fine"> · auth</small>}{endpoint.query.length > 0 && <small className="cut"> · {endpoint.query.length} param{endpoint.query.length === 1 ? "" : "s"}</small>}</span></div>
+          ))}
+          {result.count > 12 && <p className="soft">…and {result.count - 12} more.</p>}
+        </div>
+      ))}
+    </>
+  );
+};
+
 const Safety: Part = ({ shell }) => {
   const { buzzard } = shell;
   const status = buzzard.state.status as Status;
@@ -263,6 +299,7 @@ const Safety: Part = ({ shell }) => {
       {status.scope.map((item) => <div key={item} className="item"><code>{item}</code><button onClick={() => void setScope(status.scope.filter((other) => other !== item))}>Remove</button></div>)}
       <form className="line" onSubmit={(event) => { event.preventDefault(); if (host.trim()) void setScope([...status.scope, host.trim()]); }}>
         <input aria-label="Host to add" placeholder="staging.example.com" value={host} onChange={(event) => setHost(event.target.value)} /><button disabled={!host.trim()}>Add host</button></form>
+      <ImportSurface buzzard={buzzard} scope={status.scope} addHosts={(hosts) => void setScope([...status.scope, ...hosts])} />
     </>
   );
 };
