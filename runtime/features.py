@@ -63,7 +63,7 @@ class Features:
             "status/get": self.status, "doctor/run": self.doctor, "scope/set": self.scope_set, "killSwitch/set": self.kill_switch,
             "security/readiness": self.security_readiness, "ollama/status": self.ollama_status,
             "surface/import": self.surface_import, "findings/classify": self.findings_classify,
-            "findings/list": self.findings_list,
+            "findings/list": self.findings_list, "http/replay": self.http_replay,
             "chats/list": self.chats_list, "chats/open": self.chats_open, "chats/save": self.chats_save, "chats/change": self.chats_change,
             "chats/delete": self.chats_delete, "stats/get": self.stats, "instructions/get": self.instructions_get,
             "instructions/save": self.instructions_save, "personal/set": self.personal_set, "limits/get": self.limits_get,
@@ -771,6 +771,40 @@ class Features:
                     break
         rows.sort(key=lambda row: row["cvss"].get("score", 0), reverse=True)
         return {"findings": rows[:200]}
+
+    def http_replay(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Replay one HTTP request against an in-scope target and return the response (a repeater)."""
+        from urllib.parse import urlparse
+
+        from security.kill_switch import KillSwitch
+        from security.scope import is_in_scope
+        from tools.http_replay import parse_raw_request, replay_request
+
+        if KillSwitch.get_instance().is_triggered():
+            raise FeatureError("The emergency stop is on. Release it before sending requests.")
+
+        raw = params.get("raw")
+        if isinstance(raw, str) and raw.strip():
+            scheme = _string(params, "scheme", required=False, limit=5) or "https"
+            try:
+                parsed = parse_raw_request(raw, default_scheme=scheme)
+            except ValueError as error:
+                raise FeatureError(str(error))
+            method, url, headers, body = parsed["method"], parsed["url"], parsed["headers"], parsed["body"]
+        else:
+            method = _string(params, "method", required=False, limit=12) or "GET"
+            url = _string(params, "url", limit=4000)
+            headers = params.get("headers") or {}
+            if not isinstance(headers, dict):
+                raise FeatureError("headers must be an object of name/value strings.")
+            body = params.get("body") if isinstance(params.get("body"), str) else ""
+
+        scope = list((self.session.config.get("security") or {}).get("scope") or ["localhost", "127.0.0.1"])
+        if not is_in_scope(url, scope):
+            host = urlparse(url).netloc or url
+            raise FeatureError(f"{host} is outside the authorized scope ({', '.join(scope)}). "
+                               "Add it in Settings → Permissions only if you are allowed to test it.")
+        return replay_request(method, url, headers, body)
 
 
 def _sandbox_state() -> Optional[Dict[str, Any]]:

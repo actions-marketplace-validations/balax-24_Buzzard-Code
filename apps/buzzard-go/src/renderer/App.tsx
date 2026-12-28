@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChartColumn, FolderOpen, GitCompare, GitPullRequest, Globe, Plus, ScanLine, Scale, Search, Settings as Gear, ShieldAlert, ShieldCheck, Terminal, Users, X } from "lucide-react";
+import { ChartColumn, FolderOpen, GitCompare, GitPullRequest, Globe, Plus, Repeat2, ScanLine, Scale, Search, Settings as Gear, ShieldAlert, ShieldCheck, Terminal, Users, X } from "lucide-react";
 import { Shell } from "./commands";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { AppIcon } from "./components/BuzzardMark";
@@ -15,6 +15,7 @@ import { ShipView } from "./components/ShipView";
 import { SidePanel } from "./components/SidePanel";
 import { StatsView } from "./components/StatsView";
 import { FindingsView } from "./components/FindingsView";
+import { ReplayView } from "./components/ReplayView";
 import { TeamView } from "./components/TeamView";
 import { TrialView } from "./components/TrialView";
 import { UpdateButton } from "./components/Update";
@@ -31,9 +32,10 @@ const CHECKS: { id: Screen; label: string; icon: typeof Scale }[] = [
   { id: "gate", label: "Gate", icon: ShieldCheck },
   { id: "ship", label: "Ship", icon: GitPullRequest },
   { id: "findings", label: "Findings", icon: ShieldAlert },
+  { id: "replay", label: "Replay", icon: Repeat2 },
   { id: "stats", label: "Stats", icon: ChartColumn },
 ];
-const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", ship: "Ship", findings: "Findings", stats: "Stats", settings: "Settings" };
+const TITLES: Record<Screen, string> = { chat: "Chat", xray: "X-ray", trial: "Trial", team: "Team", gate: "Gate", ship: "Ship", findings: "Findings", replay: "HTTP replay", stats: "Stats", settings: "Settings" };
 
 export const App: React.FC = () => {
   const buzzard = useBuzzard();
@@ -139,6 +141,7 @@ export const App: React.FC = () => {
             {screen === "gate" && <GateView buzzard={buzzard} />}
             {screen === "ship" && <ShipView buzzard={buzzard} />}
             {screen === "findings" && <FindingsView buzzard={buzzard} />}
+            {screen === "replay" && <ReplayView buzzard={buzzard} />}
             {screen === "stats" && <StatsView buzzard={buzzard} />}
             {screen === "settings" && <SettingsView shell={shell} tab={tab} setTab={setTab} />}
           </main>

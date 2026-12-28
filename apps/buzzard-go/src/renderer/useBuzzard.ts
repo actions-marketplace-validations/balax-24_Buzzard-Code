@@ -25,7 +25,7 @@ export interface Outgoing {
 
 export type Check = "xray" | "trial" | "gate" | "team" | "ship";
 export type Work = Check | "chat";
-export type Screen = Work | "stats" | "findings" | "settings";
+export type Screen = Work | "stats" | "findings" | "replay" | "settings";
 
 export interface State {
   engine: EngineInfo | null;
