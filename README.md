@@ -6,7 +6,7 @@
 
 <p align="center"><b>Understand. Plan. Build. Verify. Secure.</b></p>
 
-<p align="center">Put your coding agents on trial. A terminal coding agent, and a judge for all the others,<br>that cannot call a task done until the code proves it.</p>
+<p align="center">An autonomous security agent. Set an authorized scope, bring any model — including uncensored local ones — and it runs the assessment<br>a pentester would, then proves every finding. It also puts coding agents on trial and verifies their work before it ships.</p>
 
 <p align="center"><a href="https://balax-24.github.io/Buzzard-Code/"><b>Website</b></a></p>
 
