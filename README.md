@@ -34,6 +34,7 @@
 
 ## Contents
 
+- [Run a security assessment](#run-a-security-assessment)
 - [Put your coding agents on trial](#put-your-coding-agents-on-trial)
 - [X-ray a change](#x-ray-a-change)
 - [Buzzard Go, the Windows app](#buzzard-go-the-windows-app)
@@ -52,6 +53,16 @@
 - [How it was built](#how-it-was-built)
 - [Scope and limitations](#scope-and-limitations)
 - [Roadmap](#roadmap)
+
+## Run a security assessment
+
+Set an authorized scope, point Buzzard at a target, and it runs the assessment a pentester would — then **proves every finding with real evidence** instead of guessing. Bring any model, including an uncensored local one.
+
+```bash
+uvx buzzard-code audit --demo
+```
+
+That runs a real assessment on a built-in local target: it sets an authorized scope, finds a reflected-XSS flaw, proves it with a live HTTP request, scores it (CVSS v3.1 / OWASP 2021 / CWE), patches it, and replays the probe to verify the fix. No model, API key, Docker or outbound network needed — and nothing fabricated. Live assessments run the same loop in the app or the interactive `buzzard` TUI.
 
 ## Put your coding agents on trial
 

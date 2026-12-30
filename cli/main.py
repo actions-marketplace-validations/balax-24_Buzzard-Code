@@ -452,6 +452,82 @@ def xray_cmd(revisions, only, inputs, keep, expect_same, workspace, record_timeo
     if result.status == "not_checked" and result.skipped:
         raise click.exceptions.Exit(2)
 
+@main.command(name="audit")
+@click.argument("target", required=False)
+@click.option("--demo", is_flag=True,
+              help="Run a real security assessment on a built-in local target; needs no model, key, Docker or network.")
+@click.option("--report-file", type=click.Path(dir_okay=False, path_type=Path), default=None,
+              help="Also write the assessment report as Markdown to this file.")
+@click.option("--json", "as_json", is_flag=True, help="Print the report as JSON.")
+def audit_cmd(target, demo, report_file, as_json):
+    """
+    Run an evidence-grounded security assessment: find → prove → classify → patch → verify.
+
+    The demo spins up a deliberately vulnerable local app (reflected XSS), sets an authorized
+    scope, proves the flaw with a real HTTP request, scores it (CVSS v3.1 / OWASP / CWE),
+    patches it, and replays the probe to verify the fix. Nothing is fabricated.
+
+    \b
+    buzzard audit --demo
+    """
+    if not demo:
+        raise click.UsageError(
+            "Live assessments run in the Buzzard app or the interactive TUI (`buzzard`). "
+            "Try `buzzard audit --demo` for a real, self-contained demonstration."
+        )
+    if target:
+        raise click.UsageError("--demo uses its own built-in target; leave out TARGET.")
+
+    import json as json_module
+    from verification.audit_demo import run_demo
+    from reports.report_generator import ReportGenerator
+
+    def progress(message: str) -> None:
+        click.secho(f"  {message}", fg="bright_black", err=True)
+
+    result = run_demo(progress)
+    reporter = ReportGenerator()
+
+    if as_json:
+        click.echo(json_module.dumps({
+            "target": result.target,
+            "scope": result.scope,
+            "scope_in_authorized": result.scope_in_authorized,
+            "scope_out_rejected": result.scope_out_rejected,
+            "exploited": result.exploited,
+            "fix_verified": result.fix_verified,
+            "report": result.report_data,
+        }, indent=2, default=str))
+    else:
+        reporter.render_console(result.report_data)
+        for f in result.report_data.get("findings", []):
+            cvss = f.get("cvss") or {}
+            if cvss or f.get("owasp") or f.get("cwe"):
+                click.secho(
+                    f"   Classification:  CVSS {cvss.get('score', '?')} ({cvss.get('severity', '?')}) · "
+                    f"{f.get('owasp') or 'n/a'} · {f.get('cwe') or 'n/a'}",
+                    fg="magenta",
+                )
+                if cvss.get("vector"):
+                    click.secho(f"   CVSS vector:     {cvss['vector']}", fg="bright_black")
+        click.echo()
+        click.secho("══════════════════════════ EXPLOIT → PATCH → VERIFY ══════════════════════════", fg="cyan", bold=True)
+        click.echo(f"Authorized scope:  {result.scope}  "
+                   f"(target in scope: {result.scope_in_authorized}; out-of-scope host rejected: {result.scope_out_rejected})")
+        click.echo(f"Exploit request:   {result.exploit_request.strip()}")
+        click.secho(f"Before patch:      {result.vulnerable_response_excerpt}   ← payload reflected (vulnerable)", fg="red")
+        click.secho(f"After patch:       {result.patched_response_excerpt}   ← payload encoded (safe)", fg="green")
+        verdict_ok = result.exploited and result.fix_verified
+        click.secho(f"\nResult: exploit proven = {result.exploited}, fix verified = {result.fix_verified}",
+                    fg="green" if verdict_ok else "yellow", bold=True)
+
+    if report_file is not None:
+        report_file.write_text(reporter.render_markdown(result.report_data), encoding="utf-8")
+        if not as_json:
+            click.echo(f"\nReport written to: {report_file}")
+
+    raise click.exceptions.Exit(0 if (result.exploited and result.fix_verified) else 1)
+
 @main.command(name="mcp")
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
               help="The only project the server works on (defaults to the current directory).")
