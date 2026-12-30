@@ -155,8 +155,14 @@ class ScopeEngine:
         return is_in_scope(target, self.scope)
 
     def validate(self, target: str) -> Tuple[bool, str]:
+        # Fail closed: an empty scope authorizes nothing. This mirrors the
+        # free is_in_scope() function so every authorization path is consistent
+        # and no target is ever treated as in-scope without an explicit entry.
         if not self.scope:
-            return True, "Scope is unconstrained."
+            return False, (
+                "No assessment scope is configured. Add an explicit authorized "
+                "target (host, domain, CIDR, or URL) before assessing any target."
+            )
         if is_in_scope(target, self.scope):
             return True, f"Target '{target}' is within authorized scope."
         return False, f"Target '{target}' is outside authorized assessment scope ({self.scope})."

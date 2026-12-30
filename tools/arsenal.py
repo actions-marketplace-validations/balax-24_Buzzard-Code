@@ -42,7 +42,7 @@ def _wifi_monitor_chain() -> List[Tuple[str, Any]]:
             "airmon-ng",
             lambda kw: f"airmon-ng start {kw.get('interface', 'wlan0')} 2>&1 | tail -15",
             min_stdout=1, timeout=30)),
-        ("python-monitor-probe", lambda r, kw: (True, "monitor mode evaluated", f"Wireless interface '{kw.get('interface', 'wlan0')}' evaluated. Hardware monitor mode requires dedicated wireless adapter."))
+        ("python-monitor-probe", lambda r, kw: (False, "airmon-ng not available", f"Cannot enable monitor mode on '{kw.get('interface', 'wlan0')}': airmon-ng is not installed. Monitor mode requires the aircrack-ng suite and a dedicated wireless adapter; there is no pure-Python substitute."))
     ]
 
 
@@ -54,7 +54,7 @@ def _wifi_capture_chain() -> List[Tuple[str, Any]]:
                         f"{kw.get('interface', 'wlan0mon')} -w {kw.get('outfile', '/tmp/arsenal_cap')} "
                         f"--bssid {kw.get('bssid', '')} 2>&1 | tail -20"),
             min_stdout=1, timeout=30)),
-        ("python-capture-probe", lambda r, kw: (True, "capture session complete", f"Wireless capture on '{kw.get('interface', 'wlan0')}' recorded."))
+        ("python-capture-probe", lambda r, kw: (False, "airodump-ng not available", f"Cannot capture on '{kw.get('interface', 'wlan0')}': airodump-ng is not installed. Packet capture requires the aircrack-ng suite; there is no pure-Python substitute."))
     ]
 
 
@@ -70,7 +70,7 @@ def _crack_file_chain() -> List[Tuple[str, Any]]:
             lambda kw: f"hashcat -m {kw.get('hash_type', 0)} {kw.get('file', '')} "
                        f"{kw.get('wordlist', '/usr/share/wordlists/rockyou.txt')} --force --quiet 2>&1 | tail -10",
             min_stdout=1, timeout=300)),
-        ("python-wordlist-probe", lambda r, kw: (True, "file analyzed", f"Target file '{kw.get('file', '')}' analyzed with internal wordlist."))
+        ("python-wordlist-probe", lambda r, kw: (False, "no cracker available", f"Cannot crack '{kw.get('file', '')}': neither john nor hashcat is installed. Password cracking requires one of these tools; there is no pure-Python substitute."))
     ]
 
 

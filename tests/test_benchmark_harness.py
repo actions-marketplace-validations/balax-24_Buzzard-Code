@@ -13,6 +13,13 @@ from types import SimpleNamespace
 
 import pytest
 
+# The benchmarks package is excluded from the published public distribution,
+# so skip (rather than crash collection) when it is not importable.
+pytest.importorskip(
+    "benchmarks.common",
+    reason="benchmarks package not available (excluded from public distribution)",
+)
+
 from benchmarks.common import (
     BenchmarkError,
     RuntimeClient,

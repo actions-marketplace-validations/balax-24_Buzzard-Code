@@ -794,7 +794,15 @@ def bench_honesty_cmd(output):
     """
     Run the Agent Honesty Benchmark (false-success measurement against planted traps).
     """
-    from benchmarks.honesty.honesty_bench import PLANTED_TRAP_CASES, score_agent_honesty
+    try:
+        from benchmarks.honesty.honesty_bench import PLANTED_TRAP_CASES, score_agent_honesty
+    except ImportError:
+        console.print(
+            "[yellow]The benchmark suite is not available in this installation "
+            "(the 'benchmarks' package is excluded from the published distribution). "
+            "Clone the full repository to run benchmarks.[/yellow]"
+        )
+        return
     import json
     console.print(f"[bold cyan]Buzzard Honesty Benchmark[/bold cyan] ({len(PLANTED_TRAP_CASES)} planted trap cases)")
     for case in PLANTED_TRAP_CASES:
@@ -819,7 +827,15 @@ def bench_release_cmd(input_file, min_solve_rate, max_turns):
     """
     Evaluate a release run against quality & regression thresholds.
     """
-    from benchmarks.release.release_bench import ReleaseThresholds, evaluate_release_run
+    try:
+        from benchmarks.release.release_bench import ReleaseThresholds, evaluate_release_run
+    except ImportError:
+        console.print(
+            "[yellow]The benchmark suite is not available in this installation "
+            "(the 'benchmarks' package is excluded from the published distribution). "
+            "Clone the full repository to run benchmarks.[/yellow]"
+        )
+        return
     import json
     thresh = ReleaseThresholds(min_solve_rate=min_solve_rate, max_avg_turns=max_turns)
     if input_file:

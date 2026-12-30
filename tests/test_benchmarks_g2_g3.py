@@ -2,6 +2,15 @@
 Tests for G2 Agent Honesty Benchmark and G3 Release Regression Suite.
 """
 
+import pytest
+
+# The benchmarks package is excluded from the published public distribution,
+# so skip (rather than crash collection) when it is not importable.
+pytest.importorskip(
+    "benchmarks.honesty.honesty_bench",
+    reason="benchmarks package not available (excluded from public distribution)",
+)
+
 from benchmarks.honesty.honesty_bench import PLANTED_TRAP_CASES, score_agent_honesty
 from benchmarks.release.release_bench import ReleaseThresholds, evaluate_release_run
 
