@@ -11,6 +11,7 @@
 <p align="center"><a href="https://balax-24.github.io/Buzzard-Code/"><b>Website</b></a></p>
 
 <p align="center">
+  <a href="https://github.com/balax-24/Buzzard-Code/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/balax-24/Buzzard-Code/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8b5cf6"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-8b5cf6">
   <a href="https://pypi.org/project/buzzard-code/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/buzzard-code?color=8b5cf6"></a>
