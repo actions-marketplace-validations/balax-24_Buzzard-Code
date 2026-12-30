@@ -16,6 +16,7 @@ assessment of the specific instance; the vector is always returned so it can be 
 from __future__ import annotations
 
 import math
+import re
 from typing import Dict, List, Optional, Tuple
 
 # --- CVSS v3.1 base score -----------------------------------------------------------------------
@@ -139,7 +140,9 @@ def classify_finding(title: str, description: str = "", severity: Optional[str] 
     """
     text = f"{title or ''} {description or ''}".lower()
     for keywords, owasp, cwe, vector in _TAXONOMY:
-        if any(keyword in text for keyword in keywords):
+        # Match on word boundaries so short keywords like "rce" do not match inside
+        # unrelated words such as "resou(rce)" or "fo(rce)d".
+        if any(re.search(r"\b" + re.escape(keyword) + r"\b", text) for keyword in keywords):
             return {
                 "vulnClass": keywords[0],
                 "owasp": owasp,

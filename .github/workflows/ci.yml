@@ -43,6 +43,7 @@ jobs:
           tests/test_scope_validate.py
           tests/test_arsenal_honesty.py
           tests/test_audit_demo.py
+          tests/test_access_matrix.py
           tests/test_findings_list.py
           tests/test_http_replay.py
           tests/test_finding_classify.py

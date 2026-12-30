@@ -87,3 +87,21 @@ def test_feature_is_registered():
         workspace = "."
 
     assert "findings/classify" in Features(server=_FakeServer()).handlers  # type: ignore[arg-type]
+
+
+def test_keywords_match_on_word_boundaries_not_substrings():
+    from intelligence.finding_classify import classify_finding
+
+    # "resource" must not match the "rce" (command injection) keyword.
+    idor = classify_finding("Insecure Direct Object Reference (IDOR / BOLA)",
+                            "one user can read another user's resource")
+    assert idor["cwe"] == "CWE-639"
+
+    # "forced browsing" must not match "rce" either; it is broken access control.
+    bac = classify_finding("Broken Access Control: reachable without authentication",
+                           "no access control is enforced (forced browsing)")
+    assert bac["cwe"] == "CWE-284"
+
+    # A genuine RCE finding still classifies as command injection.
+    rce = classify_finding("Remote Code Execution via command injection", "rce on the host")
+    assert rce["cwe"] == "CWE-78"
