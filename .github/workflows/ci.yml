@@ -1,0 +1,61 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run tests
+        # Hermetic core suite: security/verification logic that needs no external
+        # services (no Ollama, no Docker daemon, no outbound network), so it is
+        # reliable on a clean runner.
+        run: >
+          uv run --group dev pytest -q
+          tests/test_scope_validate.py
+          tests/test_arsenal_honesty.py
+          tests/test_audit_demo.py
+          tests/test_access_matrix.py
+          tests/test_findings_list.py
+          tests/test_http_replay.py
+          tests/test_finding_classify.py
+          tests/test_surface_import.py
+          tests/test_planner_xml_hardening.py
+          tests/test_policy.py
+          tests/test_policy_path_targets.py
+          tests/test_authorization.py
+          tests/test_v2_2_security_boundaries.py
+          tests/test_tool_readiness.py
+          tests/test_pr_gate.py
+          tests/test_benchmark_harness.py
+          tests/test_benchmarks_g2_g3.py
+          tests/test_trial.py
+          tests/test_xray.py

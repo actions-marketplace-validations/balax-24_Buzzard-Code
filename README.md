@@ -11,6 +11,7 @@
 <p align="center"><a href="https://balax-24.github.io/Buzzard-Code/"><b>Website</b></a></p>
 
 <p align="center">
+  <a href="https://github.com/balax-24/Buzzard-Code/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/balax-24/Buzzard-Code/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8b5cf6"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-8b5cf6">
   <a href="https://pypi.org/project/buzzard-code/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/buzzard-code?color=8b5cf6"></a>
@@ -63,6 +64,14 @@ uvx buzzard-code audit --demo
 ```
 
 That runs a real assessment on a built-in local target: it sets an authorized scope, finds a reflected-XSS flaw, proves it with a live HTTP request, scores it (CVSS v3.1 / OWASP 2021 / CWE), patches it, and replays the probe to verify the fix. No model, API key, Docker or outbound network needed — and nothing fabricated. Live assessments run the same loop in the app or the interactive `buzzard` TUI.
+
+For **Broken Access Control** — the #1 real-world web/API bug — Buzzard replays every endpoint under several roles and diffs the responses, catching missing-authentication and IDOR/BOLA that single-context scanners miss:
+
+```bash
+uvx buzzard-code access --demo
+```
+
+The demo serves a local API with an IDOR endpoint, a missing-auth endpoint, and a correctly protected one, then shows the role×endpoint matrix and flags exactly the two broken endpoints (CWE-639 and CWE-284) while leaving the protected one alone.
 
 ## Put your coding agents on trial
 

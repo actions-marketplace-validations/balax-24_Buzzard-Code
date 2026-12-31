@@ -41,3 +41,21 @@ def test_crack_file_fallback_reports_failure():
     assert "john" in detail.lower() or "hashcat" in detail.lower()
     # Must not fabricate an analysis result.
     assert "analyzed" not in summary.lower()
+
+
+def test_offline_exploit_reference_labels_its_provenance():
+    from tools import arsenal_exploit
+
+    ok, summary, detail = arsenal_exploit._exploit_py(None, {"query": "apache"})
+    assert ok is True
+    # Must not claim to be a live or exhaustive exploit database.
+    assert "reference" in summary.lower()
+    assert "not a live or exhaustive" in detail.lower()
+
+
+def test_offline_exploit_reference_misses_honestly():
+    from tools import arsenal_exploit
+
+    ok, summary, _detail = arsenal_exploit._exploit_py(None, {"query": "nonexistent-xyz"})
+    assert ok is False
+    assert "no offline reference match" in summary.lower()

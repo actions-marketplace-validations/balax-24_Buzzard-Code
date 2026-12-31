@@ -528,6 +528,87 @@ def audit_cmd(target, demo, report_file, as_json):
 
     raise click.exceptions.Exit(0 if (result.exploited and result.fix_verified) else 1)
 
+@main.command(name="access")
+@click.argument("target", required=False)
+@click.option("--demo", is_flag=True,
+              help="Run a real multi-role access-control (IDOR/BOLA) assessment on a built-in local app.")
+@click.option("--report-file", type=click.Path(dir_okay=False, path_type=Path), default=None,
+              help="Also write the assessment report as Markdown to this file.")
+@click.option("--json", "as_json", is_flag=True, help="Print the report as JSON.")
+def access_cmd(target, demo, report_file, as_json):
+    """
+    Test for Broken Access Control: replay every endpoint under several roles and diff the results.
+
+    Finds missing-authentication (forced browsing) and IDOR/BOLA — the #1 real-world web/API bug —
+    by comparing responses across authorization contexts. The demo proves it on a built-in local app
+    with an IDOR endpoint, a missing-auth endpoint, and a correctly protected one (not flagged).
+
+    \b
+    buzzard access --demo
+    """
+    if not demo:
+        raise click.UsageError(
+            "Live access-control testing runs in the Buzzard app or the interactive TUI (`buzzard`). "
+            "Try `buzzard access --demo` for a real, self-contained demonstration."
+        )
+    if target:
+        raise click.UsageError("--demo uses its own built-in app; leave out TARGET.")
+
+    import json as json_module
+    from verification.access_demo import run_demo
+    from reports.report_generator import ReportGenerator
+
+    def progress(message: str) -> None:
+        click.secho(f"  {message}", fg="bright_black", err=True)
+
+    result = run_demo(progress)
+    reporter = ReportGenerator()
+
+    if as_json:
+        click.echo(json_module.dumps({
+            "target": result.target,
+            "scope": result.scope,
+            "grid": result.grid,
+            "idor_detected": result.idor_detected,
+            "missing_auth_detected": result.missing_auth_detected,
+            "protected_endpoint_not_flagged": result.protected_endpoint_not_flagged,
+            "report": result.report_data,
+        }, indent=2, default=str))
+    else:
+        click.echo()
+        click.secho("══════════════════════════ ACCESS-CONTROL MATRIX (status by role) ══════════════════════════", fg="cyan", bold=True)
+        roles = [r for r in (result.grid[0]["statuses"].keys() if result.grid else [])]
+        click.echo(f"{'ENDPOINT':<34}" + "".join(f"{r:>8}" for r in roles))
+        for row in result.grid:
+            path = row["url"].split(result.base_url, 1)[-1] or row["url"]
+            cells = "".join(f"{str(row['statuses'].get(r, '-')):>8}" for r in roles)
+            click.echo(f"{(row['method'] + ' ' + path):<34}{cells}")
+        reporter.render_console(result.report_data)
+        for f in result.report_data.get("findings", []):
+            cvss = f.get("cvss") or {}
+            if cvss or f.get("owasp") or f.get("cwe"):
+                click.secho(
+                    f"   Classification:  CVSS {cvss.get('score', '?')} ({cvss.get('severity', '?')}) · "
+                    f"{f.get('owasp') or 'n/a'} · {f.get('cwe') or 'n/a'}",
+                    fg="magenta",
+                )
+        click.echo()
+        verdict_ok = result.idor_detected and result.missing_auth_detected and result.protected_endpoint_not_flagged
+        click.secho(
+            f"Result: IDOR detected = {result.idor_detected}, missing-auth detected = "
+            f"{result.missing_auth_detected}, protected endpoint correctly ignored = "
+            f"{result.protected_endpoint_not_flagged}",
+            fg="green" if verdict_ok else "yellow", bold=True,
+        )
+
+    if report_file is not None:
+        report_file.write_text(reporter.render_markdown(result.report_data), encoding="utf-8")
+        if not as_json:
+            click.echo(f"\nReport written to: {report_file}")
+
+    verdict_ok = result.idor_detected and result.missing_auth_detected and result.protected_endpoint_not_flagged
+    raise click.exceptions.Exit(0 if verdict_ok else 1)
+
 @main.command(name="mcp")
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
               help="The only project the server works on (defaults to the current directory).")
